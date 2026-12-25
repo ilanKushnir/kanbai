@@ -30,13 +30,13 @@ export default async function PublicBoardPage({ params }: { params: Promise<{ pu
   const t = tone(board.color);
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-dvh flex-col">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/70 px-4 backdrop-blur-md md:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.dot }} />
-          <h1 className="truncate text-base font-bold tracking-tight">{board.name}</h1>
+          <h1 dir="auto" className="truncate text-base font-bold tracking-tight">{board.name}</h1>
           <span className="hidden shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[0.6875rem] font-medium text-success sm:inline">
-            public · read-only
+            Read-only
           </span>
         </div>
         <Link
@@ -49,7 +49,7 @@ export default async function PublicBoardPage({ params }: { params: Promise<{ pu
       </header>
 
       {board.description && (
-        <p className="shrink-0 px-4 pt-3 text-sm text-fg-muted md:px-6">{board.description}</p>
+        <p dir="auto" className="shrink-0 px-4 pt-3 text-sm text-fg-muted md:px-6">{board.description}</p>
       )}
 
       <div className="min-h-0 flex-1 pt-3">

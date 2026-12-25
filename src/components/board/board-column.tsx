@@ -179,7 +179,7 @@ export function Column({
                 "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[0.6875rem] font-medium transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer",
                 sortOverridden ? "bg-surface-2 text-fg-muted" : "text-fg-subtle",
               )}
-              aria-label={`Sort column — now ${SORT_OPTIONS.find((o) => o.key === sort)?.label}`}
+              aria-label={`Sort ${col.name}, now by ${SORT_OPTIONS.find((o) => o.key === sort)?.label.toLowerCase()}`}
               title={`Sorted by ${SORT_OPTIONS.find((o) => o.key === sort)?.label.toLowerCase()}`}
             >
               <ArrowUpDown className="h-3.5 w-3.5" />
@@ -500,12 +500,12 @@ function Section({
         // at rest so it's discoverable, and both light up during a drag.
         <div
           className={cn(
-            "flex items-center justify-center rounded-xl border border-dashed text-[0.6875rem] font-medium transition-all",
+            "flex items-center justify-center rounded-xl border border-dashed text-[0.6875rem] font-medium transition-colors",
             fill ? "min-h-[3rem] flex-1" : dragging ? "min-h-[2.5rem]" : "min-h-[1.5rem]",
             dragging
-              ? "border-primary/40 bg-primary-soft/20 text-primary/70"
+              ? "border-primary/40 bg-primary-soft/20 text-fg-muted"
               : fill
-                ? "border-border/40 text-fg-subtle/60"
+                ? "border-border/40 text-fg-subtle"
                 : "border-border/40 text-transparent",
           )}
         >
@@ -554,7 +554,7 @@ function ZoneTarget({ id, label, count }: { id: string; label: string; count: nu
       <span dir="auto" className="max-w-full truncate text-sm font-semibold">
         {label}
       </span>
-      <span className={cn("text-[0.6875rem] tabular-nums", isOver ? "text-primary/80" : "text-fg-subtle")}>
+      <span className={cn("text-[0.6875rem] tabular-nums", isOver ? "text-primary" : "text-fg-subtle")}>
         {isOver ? "Release to drop here" : `${count} ${count === 1 ? "card" : "cards"}`}
       </span>
     </div>

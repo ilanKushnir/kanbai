@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Check, ChevronDown, CalendarDays, Flag, Mic, MicOff, Plus } from "lucide-react";
+import { DateField } from "@/components/ui/date-field";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { tone } from "@/components/ui/badge";
 import { useDictation } from "@/components/notes/use-dictation";
@@ -33,6 +34,7 @@ export function QuickAdd({
   autoFocus?: boolean;
 }) {
   const [text, setText] = React.useState("");
+  // undefined: not picked by hand.
   const [dayOverride, setDayOverride] = React.useState<string | null | undefined>(undefined);
   const [busy, setBusy] = React.useState(false);
   const ref = React.useRef<HTMLTextAreaElement>(null);
@@ -44,6 +46,14 @@ export function QuickAdd({
   React.useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
+
+  // Grow with the text, and shrink back once it's added.
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(160, el.scrollHeight)}px`;
+  }, [text]);
 
   async function submit() {
     const v = text.trim();
@@ -61,6 +71,7 @@ export function QuickAdd({
     }
   }
 
+  const boardTone = tone(boards.find((b) => b.id === parsed?.board?.id)?.color ?? "slate");
   const dayChipLabel = effectiveDay === null ? "Inbox" : dayLabel(effectiveDay, todayYmd).label;
 
   return (
@@ -82,13 +93,8 @@ export function QuickAdd({
           rows={1}
           dir="auto"
           placeholder="Add a task…"
+          aria-label="Add a task"
           className="min-h-10 max-h-40 w-full resize-none bg-transparent py-2.5 text-[0.95rem] leading-6 text-fg placeholder:text-fg-subtle focus:outline-none"
-          style={{ height: "auto" }}
-          onInput={(e) => {
-            const el = e.currentTarget;
-            el.style.height = "auto";
-            el.style.height = Math.min(160, el.scrollHeight) + "px";
-          }}
         />
         {dictation.supported && (
           <button
@@ -116,15 +122,15 @@ export function QuickAdd({
           </span>
         )}
         {parsed?.board && (
-          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-medium" style={{ backgroundColor: tone(parsed.board && boards.find((b) => b.id === parsed.board!.id)?.color || "slate").bg, color: tone(boards.find((b) => b.id === parsed.board!.id)?.color || "slate").fg }}>
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: tone(boards.find((b) => b.id === parsed.board!.id)?.color || "slate").dot }} />
+          <span dir="auto" className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-medium" style={{ backgroundColor: boardTone.bg, color: boardTone.fg }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: boardTone.dot }} />
             {parsed.board.name}
           </span>
         )}
-        {dictation.status && <span className="text-[0.75rem] text-fg-subtle">{dictation.status}</span>}
+        {dictation.status && <span role="status" className="text-[0.75rem] text-fg-subtle">{dictation.status}</span>}
         {!text && !dictation.status && (
           <span className="hidden text-[0.75rem] text-fg-subtle md:inline">
-            Try “Call the bank tomorrow !high #Personal” — dates, priority and board are understood.
+            Try “Call the bank tomorrow !high #Personal”.
           </span>
         )}
         <span className="ml-auto">
@@ -187,16 +193,14 @@ export function DayPicker({
             </MenuItem>
           ))}
           <div className="mt-1 border-t border-border px-2 pt-2 pb-1">
-            <input
-              type="date"
+            <DateField
               aria-label="Another date"
-              className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-fg"
+              className="w-full text-sm"
               value={value ?? ""}
-              onChange={(e) => {
-                if (e.target.value) {
-                  onChange(e.target.value);
-                  close();
-                }
+              onCommit={(day) => {
+                if (!day) return;
+                onChange(day);
+                close();
               }}
             />
           </div>

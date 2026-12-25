@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { TicketModal } from "@/components/board/ticket-modal";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
+import { undoDone } from "@/lib/undo-done";
 import type { SerializedTicket } from "@/lib/serialize";
 
 type ColumnMeta = { id: string; name: string; isDone: boolean; subStates: string[] };
@@ -39,9 +40,9 @@ export function TodayTicketModal({
     router.refresh();
   }
 
-  async function undoDone(previous: { columnId: string; subState: string | null }) {
+  async function undo(before: SerializedTicket) {
     try {
-      await api(`/api/tickets/${current.id}/move`, { body: { columnId: previous.columnId, position: 0, subState: previous.subState } });
+      await undoDone(before);
       toast({ title: "Restored", variant: "success" });
       router.refresh();
     } catch (e) {
@@ -71,14 +72,14 @@ export function TodayTicketModal({
       onUpdated={setCurrent}
       onDeleted={close}
       onMoveToDone={moveToDone}
-      onDoneComplete={({ previous }) => {
+      onDoneComplete={(before) => {
         toast({
           title: "Done",
           description: current.title,
           variant: "success",
           actionLabel: "Undo",
           duration: 7000,
-          onAction: () => undoDone(previous),
+          onAction: () => undo(before),
         });
         router.refresh();
       }}

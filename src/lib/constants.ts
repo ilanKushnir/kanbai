@@ -10,11 +10,11 @@ export const AGENT_META: Record<
   AgentKind,
   { label: string; color: string; blurb: string }
 > = {
-  hermes: { label: "Hermes", color: "#6d5dfb", blurb: "Primary orchestration agent" },
-  openclaw: { label: "Open Claw", color: "#f59e0b", blurb: "Autonomous task runner" },
-  claudecode: { label: "Claude Code", color: "#d97757", blurb: "Coding & repo agent" },
-  codex: { label: "Codex", color: "#10a37f", blurb: "Code generation agent" },
-  custom: { label: "Custom", color: "#64748b", blurb: "Any agent speaking the KanbAi protocol" },
+  hermes: { label: "Hermes", color: "#6d5dfb", blurb: "Runs your day and other agents" },
+  openclaw: { label: "Open Claw", color: "#f59e0b", blurb: "Runs tasks on its own" },
+  claudecode: { label: "Claude Code", color: "#d97757", blurb: "Works on code" },
+  codex: { label: "Codex", color: "#10a37f", blurb: "Works on code" },
+  custom: { label: "Custom", color: "#64748b", blurb: "Anything that calls the API" },
 };
 
 export const ALL_SCOPES = [

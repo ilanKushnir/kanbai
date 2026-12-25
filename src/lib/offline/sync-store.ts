@@ -139,7 +139,11 @@ export function onSyncEvent(fn: (e: SyncEvent) => void) {
 /** Bind the store to a sync scope (user + workspace) and start syncing. Idempotent. */
 export function startSync(scopeKey: string) {
   if (!hasWindow()) return;
-  if (scope === scopeKey) return;
+  if (scope === scopeKey) {
+    // Signed in again as the same person: what a 401 held back can go now.
+    if (status.authNeeded) resume();
+    return;
+  }
   detach?.();
   scope = scopeKey;
   const saved = load(scopeKey);
@@ -151,6 +155,12 @@ export function startSync(scopeKey: string) {
   status = { ...status, online: navigator.onLine !== false, authNeeded: false };
   detach = attach();
   emit();
+  void flush();
+}
+
+/** Try again after a 401. Still signed out, and the next send says so again. */
+function resume() {
+  setStatus({ authNeeded: false });
   void flush();
 }
 
@@ -352,7 +362,9 @@ function attach() {
   const onOffline = () => setStatus({ online: false });
   const onVisible = () => {
     if (document.visibilityState !== "visible") return;
-    if (ops.length) void flush();
+    // Perhaps signed in from another tab meanwhile.
+    if (status.authNeeded) resume();
+    else if (ops.length) void flush();
     else if (!status.online || status.stale) retryNow();
   };
   // Another tab changed the outbox: merge, never drop an op either side holds.

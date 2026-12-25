@@ -52,11 +52,14 @@ export function RichEditor({
   value,
   onSave,
   onCancel,
+  onDraft,
   saving,
 }: {
   value: string;
   onSave: (html: string) => void;
   onCancel: () => void;
+  /** Every change, for an owner that saves unfinished text when it closes. */
+  onDraft?: (html: string) => void;
   saving?: boolean;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -98,8 +101,9 @@ export function RichEditor({
     ref.current?.focus();
   }
 
-  function isEmpty(el: HTMLDivElement) {
-    return el.textContent?.trim() === "" && !el.querySelector("img, hr");
+  function read() {
+    const el = ref.current;
+    return el && (el.textContent?.trim() || el.querySelector("img, hr")) ? el.innerHTML : "";
   }
 
   return (
@@ -148,6 +152,8 @@ export function RichEditor({
         contentEditable
         suppressContentEditableWarning
         role="textbox"
+        aria-label="Description"
+        onInput={() => onDraft?.(read())}
         aria-multiline="true"
         data-placeholder="Add a description…"
         className="rich max-h-[50vh] min-h-[7rem] overflow-y-auto px-3 py-2.5 text-sm outline-none"
@@ -160,7 +166,7 @@ export function RichEditor({
           variant="primary"
           size="sm"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onSave(ref.current && !isEmpty(ref.current) ? ref.current.innerHTML : "")}
+          onClick={() => onSave(read())}
           disabled={saving}
         >
           {saving ? "Saving…" : "Save"}

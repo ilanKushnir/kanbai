@@ -17,6 +17,8 @@ import { api } from "@/lib/client-api";
 import { PRIORITIES, PRIORITY_META } from "@/lib/constants";
 import { priorityMeta, dueMeta, completionMeta, assigneeLabel } from "@/lib/display";
 import { timeAgo, cn } from "@/lib/utils";
+import { dueFromDay, ymd } from "@/lib/notes-schedule";
+import { DateField } from "@/components/ui/date-field";
 import type { SerializedTicket } from "@/lib/serialize";
 import { useCompleteGuard } from "@/components/today/subtasks";
 import { SubtasksSection } from "./ticket-subtasks";
@@ -53,7 +55,8 @@ export function TicketModal({
   onUpdated: (t: SerializedTicket) => void;
   onDeleted: (id: string) => void;
   onMoveToDone?: (opts: { completeSubtasks: boolean }) => Promise<SerializedTicket>;
-  onDoneComplete?: (result: { ticket: SerializedTicket; previous: { columnId: string; subState: string | null } }) => void;
+  /** Called once it closed after "Mark done", with the ticket as it was before. */
+  onDoneComplete?: (before: SerializedTicket) => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -95,19 +98,35 @@ export function TicketModal({
     onUpdated(next);
   }
 
-  async function patch(partial: Record<string, unknown>) {
+  // Only the newest request's answer counts: an older one would bring back
+  // the label or assignee just taken off.
+  const lastPatch = React.useRef(0);
+  /** Save a change. `expected` shows it at once, so a quick second click builds on the first. */
+  async function patch(partial: Record<string, unknown>, expected?: Partial<SerializedTicket>): Promise<boolean> {
+    const before = latest.current;
+    const mine = ++lastPatch.current;
+    if (expected) apply({ ...before, ...expected });
     setSaving(true);
     try {
       const { ticket: next } = await api<{ ticket: SerializedTicket }>(`/api/tickets/${t.id}`, {
         method: "PATCH",
         body: partial,
       });
-      apply(next);
+      if (mine === lastPatch.current) apply(next);
+      return true;
     } catch (e) {
+      if (expected && mine === lastPatch.current) apply(before);
       toast({ title: "Couldn't save", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      return false;
     } finally {
-      setSaving(false);
+      if (mine === lastPatch.current) setSaving(false);
     }
+  }
+
+  /** Save the description; the editor stays open with the text until that worked. */
+  async function saveDescription(text: string) {
+    if (text !== t.description && !(await patch({ description: text }))) return;
+    setEditingDesc(false);
   }
 
   function writeComment(text: string) {
@@ -170,7 +189,7 @@ export function TicketModal({
 
   async function moveToDone() {
     if (!onMoveToDone || !doneColumn || isDone || doneClosing) return;
-    const previous = { columnId: t.columnId, subState: t.subState };
+    const before = t;
     const choice = await guard.confirm(t.title, t.subtasks);
     if (!choice) return;
     setSaving(true);
@@ -180,7 +199,7 @@ export function TicketModal({
       setDoneClosing(true);
       doneCloseTimer.current = setTimeout(() => {
         onClose();
-        onDoneComplete?.({ ticket: next, previous });
+        onDoneComplete?.(before);
       }, 720);
     } catch (e) {
       toast({ title: "Couldn't mark done", description: e instanceof Error ? e.message : undefined, variant: "error" });
@@ -189,16 +208,21 @@ export function TicketModal({
     }
   }
 
-  function handleClose() {
+  const discard = React.useRef(false);
+  async function handleClose() {
     // Save an unfinished title or description, so closing with Escape or a tap
-    // on the backdrop doesn't throw it away.
+    // on the backdrop doesn't throw it away. If that fails the ticket stays
+    // open with the text; closing it again gives up on it.
     const trimmed = title.trim();
     const draft = editingDesc ? descDraft.current?.trim() : undefined;
     const unsaved = {
       ...(trimmed && trimmed !== t.title ? { title: trimmed } : {}),
       ...(draft !== undefined && draft !== t.description ? { description: draft } : {}),
     };
-    if (Object.keys(unsaved).length) void patch(unsaved);
+    if (Object.keys(unsaved).length && !discard.current && !(await patch(unsaved))) {
+      discard.current = true;
+      return;
+    }
     onClose();
   }
 
@@ -210,14 +234,14 @@ export function TicketModal({
   // finished ticket never reads "overdue".
   const due = isDone ? null : dueMeta(t.dueDate);
   const completed = isDone ? completionMeta(t.completedAt) : null;
-  const dueValue = t.dueDate ? t.dueDate.slice(0, 10) : "";
+  const dueValue = t.dueDate ? ymd(new Date(t.dueDate)) : "";
 
   const labelIds = new Set(t.labels.map((l) => l.id));
   function toggleLabel(id: string) {
     const next = new Set(labelIds);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    patch({ labelIds: [...next] });
+    void patch({ labelIds: [...next] }, { labels: labels.filter((l) => next.has(l.id)) });
   }
 
   // Assignable humans: everyone the board is shared with; make sure the
@@ -245,8 +269,10 @@ export function TicketModal({
           trigger={
             <button className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg-muted hover:bg-surface-3 cursor-pointer">
               <Columns3 className="h-3.5 w-3.5" />
-              {column?.name ?? "Column"}
-              {t.subState ? ` · ${t.subState}` : ""}
+              <span dir="auto">
+                {column?.name ?? "Column"}
+                {t.subState ? ` · ${t.subState}` : ""}
+              </span>
             </button>
           }
         >
@@ -335,14 +361,14 @@ export function TicketModal({
         onChange={(e) => setTitle(e.target.value)}
         onBlur={() => title.trim() && title !== t.title && patch({ title: title.trim() })}
         rows={1}
-        className="w-full resize-none bg-transparent text-xl font-semibold tracking-tight outline-none placeholder:text-fg-subtle"
+        className="w-full resize-none bg-transparent text-xl [field-sizing:content] font-semibold tracking-tight outline-none placeholder:text-fg-subtle"
         placeholder="Ticket title"
         aria-label="Ticket title"
       />
 
       {t.sourceNoteId && (
         <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-fg-subtle">
-          <NotebookPen className="h-3.5 w-3.5" /> Sorted from a captured note
+          <NotebookPen className="h-3.5 w-3.5" /> Made from a task
         </div>
       )}
 
@@ -402,15 +428,14 @@ export function TicketModal({
               <MenuItem onClick={() => { close(); setDueIn(1); }}>Tomorrow</MenuItem>
               <MenuItem onClick={() => { close(); setDueIn(7); }}>In a week</MenuItem>
               <div className="px-1.5 py-1.5">
-                <input
-                  type="date"
+                <DateField
                   aria-label="Another date"
                   value={dueValue}
-                  onChange={(e) => {
-                    patch({ dueDate: e.target.value ? new Date(e.target.value + "T12:00:00").toISOString() : null });
+                  onCommit={(day) => {
+                    patch({ dueDate: dueFromDay(day || null) });
                     close();
                   }}
-                  className="w-full rounded-md border border-border bg-surface px-2 py-1 text-xs outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                  className="w-full"
                 />
               </div>
               {t.dueDate && (
@@ -482,7 +507,15 @@ export function TicketModal({
                     onClick={() => {
                       const next = on ? userIds.filter((id) => id !== m.id) : [...userIds, m.id];
                       if (!next.length) close();
-                      patch(next.length ? { assigneeType: "user", assigneeUserIds: next } : { assigneeType: null });
+                      const people = next.flatMap((id) => {
+                        const known = t.assignees.find((a) => a.id === id);
+                        const member = assignableUsers.find((u) => u.id === id);
+                        return known ?? (member ? { type: "user" as const, id, name: member.name, color: member.avatarColor ?? undefined, avatarUrl: member.avatarUrl ?? null } : []);
+                      }) as SerializedTicket["assignees"];
+                      void patch(
+                        next.length ? { assigneeType: "user", assigneeUserIds: next } : { assigneeType: null },
+                        { assignee: people[0] ?? null, assignees: people },
+                      );
                     }}
                   >
                     <Avatar name={m.name} src={m.avatarUrl} color={m.avatarColor ?? undefined} size={16} />
@@ -525,10 +558,10 @@ export function TicketModal({
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleLabel(l.id)}
-                  className={cn("transition-opacity cursor-pointer", on ? "opacity-100" : "opacity-45 hover:opacity-80")}
+                  className={cn("transition-opacity cursor-pointer", on ? "opacity-100" : "opacity-60 hover:opacity-90")}
                 >
                   <Badge tone={l.color} dot>
-                    {l.name}
+                    <span dir="auto">{l.name}</span>
                     {on && <Check className="h-3 w-3" />}
                   </Badge>
                 </button>
@@ -540,17 +573,33 @@ export function TicketModal({
 
       {/* Description */}
       <div className="mt-4">
-        <div className="mb-1.5 text-xs font-medium text-fg-muted">Description</div>
+        <div className="mb-1.5 flex min-h-6 items-center justify-between text-xs font-medium text-fg-muted">
+          Description
+          {t.description && !editingDesc && (
+            <button
+              type="button"
+              onClick={() => {
+                setDesc(t.description);
+                setEditingDesc(true);
+              }}
+              className="rounded-md px-2 py-1 hover:bg-surface-2 hover:text-fg cursor-pointer"
+              aria-label="Edit description"
+            >
+              Edit
+            </button>
+          )}
+        </div>
         {editingDesc ? (
           // Older rich-HTML descriptions keep the visual editor; everything else is Markdown.
           isHtmlDescription(desc) ? (
             <RichEditor
               value={desc}
-              onSave={(html) => {
-                setEditingDesc(false);
-                if (html !== t.description) patch({ description: html });
+              onDraft={(html) => {
+                descDraft.current = html;
               }}
+              onSave={(html) => void saveDescription(html)}
               onCancel={() => setEditingDesc(false)}
+              saving={saving}
             />
           ) : (
             <MarkdownEditor
@@ -558,11 +607,9 @@ export function TicketModal({
               onDraft={(md) => {
                 descDraft.current = md;
               }}
-              onSave={(md) => {
-                setEditingDesc(false);
-                if (md !== t.description) patch({ description: md });
-              }}
+              onSave={(md) => void saveDescription(md)}
               onCancel={() => setEditingDesc(false)}
+              saving={saving}
             />
           )
         ) : t.description ? (
@@ -582,7 +629,7 @@ export function TicketModal({
               setDesc("");
               setEditingDesc(true);
             }}
-            className="w-full rounded-xl border border-dashed border-border px-3 py-3 text-left text-sm text-fg-subtle transition-colors hover:border-primary hover:text-fg-muted cursor-text"
+            className="w-full rounded-xl border border-dashed border-border px-3 py-3 text-start text-sm text-fg-subtle transition-colors hover:border-primary hover:text-fg-muted cursor-text"
           >
             Add a description…
           </button>
@@ -629,7 +676,7 @@ export function TicketModal({
             rows={1}
             placeholder="Write a comment…"
             aria-label="Write a comment"
-            className="min-h-9.5 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="max-h-40 min-h-9.5 flex-1 resize-none [field-sizing:content] rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
           <Button variant="primary" size="icon" onClick={addComment} disabled={!comment.trim()} aria-label="Send comment">
             <CornerDownLeft className="h-4 w-4" />

@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import { MessageSquare, CalendarClock, CircleCheck, NotebookPen } from "lucide-react";
 import { descriptionToPlainText } from "@/lib/description";
 import { Badge } from "@/components/ui/badge";
@@ -46,14 +46,17 @@ export function TicketCard({
   const due = done ? null : dueMeta(ticket.dueDate);
   const completed = done ? completionMeta(ticket.completedAt) : null;
   const assignees = cardAssignees(ticket);
-  const excerpt = ticket.description ? htmlToPlainText(descriptionToPlainText(ticket.description)) : "";
+  const excerpt = React.useMemo(
+    () => (ticket.description ? htmlToPlainText(descriptionToPlainText(ticket.description)).slice(0, 300) : ""),
+    [ticket.description],
+  );
 
   return (
     <div
       onClick={onClick}
       className={cn(
-        "group relative rounded-xl border border-border bg-surface p-3 shadow-card transition-all",
-        "hover:border-border-strong hover:shadow-md hover:-translate-y-px active:translate-y-0 cursor-pointer",
+        "group relative rounded-xl border border-border bg-surface p-3 shadow-card transition-[border-color,box-shadow,transform] duration-150",
+        "hover:border-border-strong hover:shadow-md [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:translate-y-0 cursor-pointer",
         dragging && "opacity-40",
         className,
       )}
@@ -62,7 +65,7 @@ export function TicketCard({
         <div className={cn("mb-2 flex flex-wrap gap-1", corner && "pr-7")}>
           {ticket.labels.map((l) => (
             <Badge key={l.id} tone={l.color} dot>
-              {l.name}
+              <span dir="auto">{l.name}</span>
             </Badge>
           ))}
         </div>

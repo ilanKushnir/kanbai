@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
   KeyboardSensor,
   TouchSensor,
   useSensor,
@@ -26,6 +26,7 @@ import { TicketCard } from "./ticket-card";
 import { TicketModal } from "./ticket-modal";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
+import { undoDone } from "@/lib/undo-done";
 import { canAssignAgent } from "@/lib/display";
 import { type ColumnStage } from "@/lib/column-stage";
 import { insertInNewestFirstOrder, moveInNewestFirstOrder } from "@/lib/board-section-visibility";
@@ -51,6 +52,7 @@ import {
   sectionVisibleLimit,
   visibleSectionIds,
   zoneSection,
+  newTempId,
 } from "./board-model";
 import { useBoardSort } from "./use-board-sort";
 import { Toolbar } from "./board-toolbar";
@@ -58,7 +60,7 @@ import { AddColumn, Column } from "./board-column";
 
 export function BoardView({
   board,
-  agents: agentsProp,
+  agents,
   members = [],
   currentUser,
   initialTicketId,
@@ -73,43 +75,8 @@ export function BoardView({
   switcher?: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { toast } = useToast();
-
-  // Keep the assignable-agents list fresh: refetch on mount and when the tab
-  // regains focus, so an agent added on the Agents page is immediately assignable.
-  const [agents, setAgents] = React.useState<AgentLite[]>(agentsProp);
-  React.useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const { agents: all } = await api<{
-          agents: (AgentLite & { status: string })[];
-        }>("/api/agents");
-        if (!cancelled) {
-          setAgents(
-            all
-              .filter((a) => a.status === "active")
-              .map((a) => ({
-                id: a.id,
-                name: a.name,
-                color: a.color,
-                kind: a.kind,
-                ownerUserId: a.ownerUserId,
-                ownerName: a.ownerName,
-              })),
-          );
-        }
-      } catch {
-        /* keep SSR list */
-      }
-    }
-    load();
-    window.addEventListener("focus", load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", load);
-    };
-  }, []);
 
   const [cols, setCols] = React.useState<ColumnMeta[]>(() => buildCols(board));
   const [ticketsById, setTicketsById] = React.useState<Record<string, SerializedTicket>>(() =>
@@ -145,7 +112,9 @@ export function BoardView({
   // Into a done column with open subtasks: ask whether they're done too.
   const guard = useCompleteGuard();
   const activeIdRef = React.useRef<string | null>(null);
-  activeIdRef.current = activeId;
+  React.useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
   // Server truth changed (router.refresh() after an error, focus revalidation,
   // an agent filing tickets) → rebuild local state. Skipped mid-drag/mid-save;
@@ -164,12 +133,21 @@ export function BoardView({
     return () => window.removeEventListener("focus", onFocus);
   }, [router]);
   const [selectedId, setSelectedId] = React.useState<string | null>(initialTicketId ?? null);
+  // A link to another ticket on the board that's already open.
+  const [linkedId, setLinkedId] = React.useState(initialTicketId);
+  if (initialTicketId !== linkedId) {
+    setLinkedId(initialTicketId);
+    if (initialTicketId) setSelectedId(initialTicketId);
+  }
+  function closeTicket() {
+    setSelectedId(null);
+    if (initialTicketId) router.replace(pathname, { scroll: false });
+  }
   const [celebrateId, setCelebrateId] = React.useState<string | null>(null);
   const [focusedId, setFocusedId] = React.useState<string | null>(null);
   const liveRef = React.useRef<HTMLDivElement>(null);
   const gridRef = React.useRef<{ colId: string; ids: string[] }[]>([]);
   const focusedRef = React.useRef<string | null>(null);
-  focusedRef.current = focusedId;
 
   const [sortPref, saveSortPref] = useBoardSort(board.id);
   // Sorted columns show (and drag from) their sorted order; Manual keeps the stored one.
@@ -217,7 +195,9 @@ export function BoardView({
   }
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // Mouse and touch apart: a pointer sensor would take the finger first, and
+    // the press-and-hold below would never start.
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
     // Space picks a card up and drops it; Enter opens it.
     useSensor(KeyboardSensor, {
@@ -493,7 +473,7 @@ export function BoardView({
     const col = cols.find((c) => c.id === columnId);
     const sub = col?.subStates.length ? col.subStates[0] : null;
     const key = sectionKey(columnId, sub);
-    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const tempId = newTempId();
     const now = new Date().toISOString();
     const temp: SerializedTicket = {
       id: tempId,
@@ -654,19 +634,40 @@ export function BoardView({
   function handleTicketDeleted(id: string) {
     const cur = keyOf(containersRef.current, id);
     if (cur) setCont({ ...containersRef.current, [cur]: containersRef.current[cur].filter((x) => x !== id) });
-    setSelectedId(null);
+    closeTicket();
   }
 
   const hasDoneColumn = cols.some((c) => c.isDone);
+  const finishing = React.useRef(new Set<string>());
   async function quickDone(ticketId: string) {
-    if (ticketId.startsWith("tmp-")) return;
-    const title = ticketsById[ticketId]?.title ?? "Card";
+    const before = ticketsById[ticketId];
+    if (!before || ticketId.startsWith("tmp-") || finishing.current.has(ticketId)) return;
+    finishing.current.add(ticketId);
     try {
-      await moveTicketToDone(ticketId);
-      toast({ title: "Done", description: title, variant: "success" });
+      const choice = await guard.confirm(before.title, before.subtasks);
+      if (!choice) return;
+      await tracked(() => moveTicketToDone(ticketId, { completeSubtasks: choice === "all" }));
+      offerUndo(before);
     } catch (e) {
       toast({ title: "Couldn't mark done", description: e instanceof Error ? e.message : undefined, variant: "error" });
+    } finally {
+      finishing.current.delete(ticketId);
     }
+  }
+
+  function offerUndo(before: SerializedTicket) {
+    toast({
+      title: "Done",
+      description: before.title,
+      variant: "success",
+      actionLabel: "Undo",
+      duration: 7000,
+      onAction: () =>
+        void tracked(() => undoDone(before)).then(handleTicketUpdated, () => {
+          toast({ title: "Couldn't undo", variant: "error" });
+          router.refresh();
+        }),
+    });
   }
 
   async function moveTicketToDone(ticketId: string, opts: { completeSubtasks?: boolean } = {}): Promise<SerializedTicket> {
@@ -701,7 +702,7 @@ export function BoardView({
   // does a card being dragged with the keyboard.
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (selectedId || activeIdRef.current || e.defaultPrevented) return;
+      if (selectedId || activeIdRef.current || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const ae = document.activeElement;
       if (ae && ae !== document.body && !ae.id.startsWith("tk-") && ae.tagName !== "MAIN") return;
       if (document.querySelector("[role=dialog], [role=menu]")) return;
@@ -760,10 +761,13 @@ export function BoardView({
   });
   // Keyboard-nav walks only cards that are actually rendered (each section
   // collapses its oldest cards past the visible limit).
-  gridRef.current = grid.map((g) => ({
-    colId: g.col.id,
-    ids: g.sections.flatMap((s) => visibleSectionIds(s.visibleIds, sectionVisibleLimit(g.col.subStates.length > 0))),
-  }));
+  React.useEffect(() => {
+    focusedRef.current = focusedId;
+    gridRef.current = grid.map((g) => ({
+      colId: g.col.id,
+      ids: g.sections.flatMap((s) => visibleSectionIds(s.visibleIds, sectionVisibleLimit(g.col.subStates.length > 0))),
+    }));
+  });
 
   const activeTicket = activeId ? ticketsById[activeId] : null;
   const selectedTicket = selectedId ? ticketsById[selectedId] : null;
@@ -880,10 +884,11 @@ export function BoardView({
           agents={assignableAgents}
           members={members}
           currentUser={currentUser}
-          onClose={() => setSelectedId(null)}
+          onClose={closeTicket}
           onUpdated={handleTicketUpdated}
           onDeleted={handleTicketDeleted}
           onMoveToDone={(opts) => moveTicketToDone(selectedTicket.id, opts)}
+          onDoneComplete={offerUndo}
         />
       )}
       {guard.dialog}

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea, Label } from "@/components/ui/input";
 import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { useCopy } from "@/components/ui/use-copy";
 import { api } from "@/lib/client-api";
 import { BOARD_COLORS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -25,12 +26,12 @@ export function BoardSettings({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { copied, copy } = useCopy();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState(initialName);
   const [description, setDescription] = React.useState(initialDescription ?? "");
   const [color, setColor] = React.useState(initialColor);
   const [busy, setBusy] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   const dirty = name !== initialName || description !== (initialDescription ?? "") || color !== initialColor;
@@ -79,17 +80,6 @@ export function BoardSettings({
     }
   }
 
-  async function copyId() {
-    if (!navigator.clipboard) return toast({ title: "Board ID", description: boardId, variant: "info" });
-    try {
-      await navigator.clipboard.writeText(boardId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {
-      toast({ title: "Board ID", description: boardId, variant: "info" });
-    }
-  }
-
   return (
     <>
       <button
@@ -124,7 +114,9 @@ export function BoardSettings({
                 <button
                   key={c}
                   onClick={() => setColor(c)}
+                  type="button"
                   aria-label={c}
+                  aria-pressed={color === c}
                   className={cn(
                     "h-7 w-7 rounded-full transition-transform cursor-pointer",
                     color === c ? "scale-110 ring-2 ring-offset-2 ring-offset-surface" : "hover:scale-105",
@@ -143,8 +135,8 @@ export function BoardSettings({
 
           <div className="border-t border-border pt-3">
             <button
-              onClick={copyId}
-              className="flex w-full items-center justify-between rounded-lg px-1 py-1.5 text-left text-sm text-fg-muted hover:text-fg cursor-pointer"
+              onClick={() => void copy(boardId)}
+              className="flex w-full items-center justify-between rounded-lg px-1 py-1.5 text-start text-sm text-fg-muted hover:text-fg cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
@@ -155,7 +147,7 @@ export function BoardSettings({
 
           {/* Danger zone */}
           <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
-            <div className="text-xs font-semibold uppercase tracking-wider text-danger/80">Danger zone</div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-danger">Danger zone</div>
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm text-fg-muted">Hide this board without deleting it.</span>
               <Button variant="secondary" onClick={archive} disabled={busy}>

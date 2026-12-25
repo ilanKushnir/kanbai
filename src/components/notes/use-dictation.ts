@@ -14,7 +14,7 @@ type Recognition = {
   abort?(): void;
   onresult: ((e: SpeechResultEvent) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e?: { error?: string }) => void) | null;
   onstart?: (() => void) | null;
 };
 type SpeechWindow = {
@@ -40,17 +40,31 @@ function canDictate() {
 }
 const never = () => () => {};
 
+/** The phrases an event finished. */
+export function newFinals(e: SpeechResultEvent) {
+  let text = "";
+  for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) text += ` ${e.results[i][0].transcript}`;
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function speechError(code?: string) {
+  if (code === "aborted" || code === "no-speech") return "";
+  if (code === "not-allowed" || code === "service-not-allowed") return "Allow the microphone to dictate";
+  return "Dictation stopped. Try again.";
+}
+
 /** Foreground dictation: preferred path is server-side Whisper; Web Speech is fallback. */
 export function useDictation(onText: (text: string) => void, language = "auto") {
   const [listening, setListening] = React.useState(false);
   // No mic in the server markup; decided once mounted.
   const supported = React.useSyncExternalStore(never, canDictate, () => false);
   const [status, setStatus] = React.useState("");
-  const [progress, setProgress] = React.useState(0);
   const [serverConfigured, setServerConfigured] = React.useState(false);
   const recRef = React.useRef<Recognition | null>(null);
   const mediaRef = React.useRef<MediaRecorder | null>(null);
   const chunksRef = React.useRef<Blob[]>([]);
+  /** Goes up on every start and stop, so a late microphone grant can tell it is no longer wanted. */
+  const attempt = React.useRef(0);
   const onTextRef = React.useRef(onText);
   React.useEffect(() => {
     onTextRef.current = onText;
@@ -82,38 +96,34 @@ export function useDictation(onText: (text: string) => void, language = "auto") 
     if (!Ctor || recRef.current) return;
     const rec = new Ctor();
     rec.continuous = true;
-    rec.interimResults = true;
+    // Only finished phrases: the caller appends what it gets, so a guess that
+    // changes on the next event would be written again and again.
+    rec.interimResults = false;
     rec.lang = browserLang(language);
-    let finalText = "";
     rec.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
-      }
-      onTextRef.current((finalText + interim).replace(/\s+/g, " ").trim());
+      const text = newFinals(e);
+      if (text) onTextRef.current(text);
     };
-    rec.onstart = () => { setListening(true); setStatus("Browser dictation"); };
-    rec.onend = () => { recRef.current = null; setListening(false); setStatus(""); };
-    rec.onerror = () => { recRef.current = null; setListening(false); setStatus(""); };
+    rec.onstart = () => { setListening(true); setStatus("Listening…"); };
+    // An error is followed by an end, which must leave its message up.
+    let failed = "";
+    rec.onerror = (e) => { failed = speechError(e?.error); };
+    rec.onend = () => { recRef.current = null; setListening(false); setStatus(failed); };
     recRef.current = rec;
     try { rec.start(); setListening(true); } catch { recRef.current = null; setListening(false); }
   }, [language]);
 
   const transcribe = React.useCallback(async (blob: Blob) => {
-    setStatus(language === "he" ? "Preparing Hebrew Whisper model…" : "Preparing Whisper model…");
-    setProgress(35);
     const form = new FormData();
     form.set("language", language);
     form.set("audio", blob, `dictation.${blob.type.includes("mp4") ? "mp4" : "webm"}`);
-    setStatus("Uploading audio…");
-    setProgress(60);
+    setStatus("Transcribing…");
     const res = await fetch("/api/dictation/transcribe", { method: "POST", body: form });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error?.message || "Dictation failed");
-    setProgress(100);
-    onTextRef.current(String(data.text || ""));
+    const text = String(data.text || "").trim();
+    if (text) onTextRef.current(text);
+    setStatus(text ? "" : "Didn't catch that. Try again.");
   }, [language]);
 
   const stopServer = React.useCallback(() => {
@@ -125,10 +135,16 @@ export function useDictation(onText: (text: string) => void, language = "auto") 
 
   const startServer = React.useCallback(async () => {
     if (!serverConfigured || mediaRef.current) return false;
+    const mine = ++attempt.current;
     const mimeType = recordingMimeType();
     if (!mimeType) return false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Stopped, or left the page, while the browser was asking.
+      if (mine !== attempt.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return true;
+      }
       chunksRef.current = [];
       const media = new MediaRecorder(stream, { mimeType });
       mediaRef.current = media;
@@ -143,25 +159,24 @@ export function useDictation(onText: (text: string) => void, language = "auto") 
       };
       media.start();
       setListening(true);
-      setProgress(10);
-      setStatus("Recording… tap to transcribe");
+      setStatus("Recording. Tap again to finish.");
       return true;
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Microphone unavailable");
+      setStatus(e instanceof DOMException && e.name === "NotAllowedError" ? "Allow the microphone to dictate" : "Microphone unavailable");
       mediaRef.current = null;
       setListening(false);
-      return false;
+      return true;
     }
   }, [serverConfigured, transcribe]);
 
   const stop = React.useCallback(() => {
+    attempt.current++;
     if (mediaRef.current) stopServer();
     stopWebSpeech();
   }, [stopServer, stopWebSpeech]);
 
   const start = React.useCallback(async () => {
     setStatus("");
-    setProgress(0);
     if (await startServer()) return;
     startWebSpeech();
   }, [startServer, startWebSpeech]);
@@ -173,5 +188,5 @@ export function useDictation(onText: (text: string) => void, language = "auto") 
 
   React.useEffect(() => () => stop(), [stop]);
 
-  return { listening, supported, serverConfigured, status, progress, toggle, stop };
+  return { listening, supported, status, toggle };
 }

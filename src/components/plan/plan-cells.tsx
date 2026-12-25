@@ -70,6 +70,8 @@ export function WeekdayHeader({
             key={day}
             type="button"
             onClick={() => onPick?.(day)}
+            aria-pressed={day === selectedDay}
+            aria-current={day === todayYmd ? "date" : undefined}
             className={cn("flex items-baseline gap-1.5 rounded-lg px-2 py-1 text-start cursor-pointer hover:text-fg", day === todayYmd && "text-fg", day === selectedDay && "bg-surface-2 text-fg")}
           >
             {d.toLocaleDateString(LOCALE, { weekday: "short" })}
@@ -82,20 +84,38 @@ export function WeekdayHeader({
 }
 
 /** The day number: a circle on phones (iOS-style), a small pill on wide screens. */
-function DayNumber({ day, todayYmd, inMonth = true, selected, target, over, wideLabel }: { day: string; todayYmd: string; inMonth?: boolean; selected: boolean; target: boolean; over: boolean; wideLabel?: string }) {
+function DayNumber({
+  day,
+  todayYmd,
+  inMonth = true,
+  selected,
+  target,
+  over,
+  wideLabel,
+  count,
+  preview,
+  onTap,
+}: Pick<CellProps, "day" | "todayYmd" | "selected" | "target" | "over" | "preview" | "onTap"> & { inMonth?: boolean; wideLabel?: string; count: number }) {
   const d = parseYmd(day);
   const isToday = day === todayYmd;
   let tone: string;
   if (over) tone = "bg-primary text-primary-fg font-semibold scale-110 lg:scale-100";
   else if (target) tone = "ring-2 ring-primary text-fg font-semibold";
   else if (isToday) tone = cn("font-semibold lg:bg-primary lg:text-primary-fg", selected ? "bg-primary text-primary-fg" : "text-primary");
-  else if (!inMonth) tone = "text-fg-subtle/35";
+  else if (!inMonth) tone = "text-fg-subtle/60";
   else if (selected) tone = "max-lg:bg-surface-3 max-lg:text-fg font-semibold lg:text-fg";
   else tone = day < todayYmd ? "text-fg-subtle" : "text-fg";
   return (
-    <span
+    <button
+      type="button"
+      // The whole cell takes a click; the number is its keyboard and screen-reader handle.
+      tabIndex={preview ? -1 : 0}
+      onClick={onTap}
+      aria-pressed={selected}
+      aria-current={isToday ? "date" : undefined}
+      aria-label={`${d.toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" })}, ${count} ${count === 1 ? "item" : "items"}`}
       className={cn(
-        "grid h-8 min-w-8 place-items-center rounded-full tabular-nums transition-[transform,background-color] duration-150 lg:w-fit",
+        "grid h-8 min-w-8 cursor-pointer place-items-center rounded-full tabular-nums transition-[transform,background-color] duration-150 lg:w-fit",
         "text-[0.9375rem] lg:h-6 lg:min-w-6 lg:px-1.5 lg:text-xs",
         tone,
       )}
@@ -104,7 +124,7 @@ function DayNumber({ day, todayYmd, inMonth = true, selected, target, over, wide
         {wideLabel && <span className="hidden lg:inline">{wideLabel} </span>}
         {d.getDate()}
       </span>
-    </span>
+    </button>
   );
 }
 
@@ -139,7 +159,7 @@ export function MonthCell({ inMonth, edge, ...p }: CellProps & { inMonth: boolea
         p.over && "lg:bg-primary-soft lg:shadow-[inset_0_0_0_2px_var(--color-primary)]",
       )}
     >
-      <DayNumber day={p.day} todayYmd={p.todayYmd} inMonth={inMonth} selected={p.selected} target={p.target} over={p.over} wideLabel={wideLabel} />
+      <DayNumber {...p} inMonth={inMonth} wideLabel={wideLabel} count={entries.length} />
       <div className="lg:hidden">
         <Dots items={p.items} events={p.events} feedColor={p.feedColor} faded={!inMonth} />
       </div>
@@ -175,7 +195,7 @@ export function StripCell(p: CellProps) {
       )}
     >
       <span className={cn("text-[0.625rem] font-medium uppercase tracking-wider", p.day === p.todayYmd ? "text-primary" : "text-fg-subtle")}>{d.toLocaleDateString(LOCALE, { weekday: "narrow" })}</span>
-      <DayNumber day={p.day} todayYmd={p.todayYmd} selected={p.selected} target={p.target} over={p.over} />
+      <DayNumber {...p} count={n} />
       <Dots items={p.items} events={p.events} feedColor={p.feedColor} max={3} />
       <span className="h-3 text-[0.625rem] tabular-nums text-fg-subtle">{n > 3 ? `+${n - 3}` : ""}</span>
     </div>
@@ -245,7 +265,7 @@ export function DayList(p: CellProps & { onPick: (i: TaskItem) => void; pickedId
       ))}
       {empty && (
         <p className="px-2 py-4 text-center text-xs text-fg-subtle">
-          Nothing planned{p.draggable ? " — drop a task here." : "."}
+          Nothing planned.{p.draggable && " Drop a task here."}
         </p>
       )}
     </div>
@@ -298,7 +318,7 @@ function DayRow({ item, draggable, drag, onToggle, onOpenTicket, onPick, pickedI
           type="button"
           data-no-drag
           onClick={() => onPick(item)}
-          aria-label="Move to another day"
+          aria-label={`Move “${title}” to another day`}
           title="Move to another day"
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-3 hover:text-fg cursor-pointer"
         >
@@ -341,7 +361,7 @@ function ItemMark({ item, onToggle, roomy }: { item: TaskItem; onToggle?: (i: Ta
       type="button"
       data-no-drag
       onClick={() => onToggle?.(item)}
-      aria-label={item.done ? "Mark not done" : "Mark done"}
+      aria-label={`${item.done ? "Mark not done" : "Mark done"}: ${firstLine(item.title)}`}
       data-checked={item.done}
       className={cn("kb-check shrink-0 cursor-pointer", roomy ? "!h-[1.125rem] !w-[1.125rem]" : "mt-px !h-3 !w-3 !border")}
     >

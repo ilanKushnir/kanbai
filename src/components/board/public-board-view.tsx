@@ -24,14 +24,26 @@ export function PublicBoardView({ board }: { board: PublicBoardData }) {
                 className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: col.isDone ? tone("emerald").dot : tone("slate").dot }}
               />
-              <span className="text-sm font-semibold">{col.name}</span>
+              <h2 dir="auto" className="truncate text-sm font-semibold">{col.name}</h2>
               <span className="rounded-full bg-surface-2 px-1.5 py-0.5 text-[0.6875rem] font-medium text-fg-subtle">
                 {col.tickets.length}
               </span>
             </div>
             <div className="flex min-h-24 flex-1 flex-col gap-2 rounded-2xl bg-surface-2/50 p-2">
               {col.tickets.map((t) => (
-                <TicketCard key={t.id} ticket={t} onClick={() => setSelected(t)} />
+                <div
+                  key={t.id}
+                  role="button"
+                  tabIndex={0}
+                  className="rounded-xl"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    setSelected(t);
+                  }}
+                >
+                  <TicketCard ticket={t} onClick={() => setSelected(t)} />
+                </div>
               ))}
               {col.tickets.length === 0 && (
                 <p className="px-1 py-2 text-xs text-fg-subtle">Nothing here.</p>
@@ -53,9 +65,13 @@ function ReadOnlyTicket({ ticket, onClose }: { ticket: SerializedPublicTicket; o
   return (
     <Modal open onClose={onClose} size="lg" label={ticket.title}>
       <div className="flex items-center gap-2 pb-2 text-xs text-fg-subtle">
-        {ticket.number != null && <span className="font-medium">#{ticket.number}</span>}
-        <span>·</span>
-        <span>{ticket.column}</span>
+        {ticket.number != null && (
+          <>
+            <span className="font-medium">#{ticket.number}</span>
+            <span aria-hidden>·</span>
+          </>
+        )}
+        <span dir="auto">{ticket.column}</span>
       </div>
       <h2 dir="auto" className="text-xl font-semibold tracking-tight">{ticket.title}</h2>
 

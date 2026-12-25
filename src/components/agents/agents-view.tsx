@@ -29,7 +29,8 @@ import { useToast } from "@/components/ui/toast";
 import { useMounted } from "@/components/ui/layer";
 import { useServerState } from "@/components/use-server-state";
 import { useConfirm } from "@/components/ui/confirm";
-import { AGENT_KINDS, AGENT_META, ALL_SCOPES } from "@/lib/constants";
+import { useCopy } from "@/components/ui/use-copy";
+import { AGENT_KINDS, AGENT_META, ALL_SCOPES, type AgentKind } from "@/lib/constants";
 import { buildConnectBrief } from "@/lib/agent-connect";
 import { agentConnection } from "@/lib/agent-status";
 import { timeAgo, cn } from "@/lib/utils";
@@ -37,21 +38,6 @@ import type { AgentFull } from "@/lib/types";
 import { ThemedArt } from "@/components/ui/themed-art";
 import { ActivityList } from "@/components/activity/activity-list";
 import type { ActivityItem } from "@/lib/services/activity-feed";
-
-function useCopy() {
-  const [copied, setCopied] = React.useState(false);
-  const copy = React.useCallback(async (text: string) => {
-    if (!text || !navigator.clipboard) return; // no clipboard (insecure context) — leave it selectable
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {
-      /* user can select & copy manually */
-    }
-  }, []);
-  return { copied, copy };
-}
 
 type WorkspaceMemberLite = { id: string; name: string; email: string; role: string };
 
@@ -114,8 +100,8 @@ export function AgentsView({
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-[2rem] font-medium leading-tight">Agents</h1>
           <p className="mt-1 text-sm text-fg-muted">
-            An agent gets a key and talks to KanbAi over plain REST — it reads your day, adds tasks, moves them,
-            marks them done. Nothing is pushed to it; everything it does shows up below.
+            An agent gets its own key to read your day, add tasks, move them and mark them done. Everything it does is
+            listed below.
           </p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)} className="shrink-0">
@@ -129,10 +115,10 @@ export function AgentsView({
           Name it and pick its type.
         </Step>
         <Step icon={BookOpen} title="Paste the brief">
-          One message to your agent. It holds a one-time code, not a key — safe in any chat.
+          One message to your agent. It holds a one-time code, so no key is sent in the chat.
         </Step>
         <Step icon={PlugZap} title="It connects itself">
-          It trades the code for its key, installs the KanbAi skill and checks in. You’ll see it here.
+          It trades the code for its key, installs the KanbAi skill and shows up here.
         </Step>
       </div>
 
@@ -140,7 +126,7 @@ export function AgentsView({
         <EmptyState
           icon={Bot}
           title="No agent connected"
-          description="Add Hermes, Claude Code, Codex — or anything that can call a REST API with a key."
+          description="Add Hermes, Claude Code, Codex or anything else that can call a REST API."
           action={
             <Button variant="primary" onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" /> Add your first agent
@@ -478,16 +464,20 @@ function AgentCard({
       </Field>
 
       {/* Scopes */}
-      <Field icon={ShieldCheck} label="Scopes">
+      <Field icon={ShieldCheck} label="What it may do">
         <div className="flex flex-wrap gap-1.5">
           {ALL_SCOPES.map((s) => {
             const on = agent.scopes.includes(s);
             return (
               <button
                 key={s}
+                type="button"
+                aria-pressed={on}
+                // Each save sends the whole list: a second click must build on the first.
+                disabled={busy === "scopes"}
                 onClick={() => toggleScope(s)}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 font-mono text-[0.6875rem] transition-colors cursor-pointer",
+                  "rounded-full border px-2.5 py-1 font-mono text-[0.6875rem] transition-colors cursor-pointer disabled:opacity-60 max-md:py-2",
                   on
                     ? "border-primary bg-primary-soft text-primary-soft-fg"
                     : "border-border text-fg-subtle hover:bg-surface-2",
@@ -523,6 +513,8 @@ function Field({
   );
 }
 
+const suggestedName = (k: AgentKind) => (k === "custom" ? "" : AGENT_META[k].label);
+
 function CreateAgentModal({
   onClose,
   onCreated,
@@ -531,8 +523,8 @@ function CreateAgentModal({
   onCreated: (agent: AgentFull, connect: { code: string; expiresAt: string }) => void;
 }) {
   const { toast } = useToast();
-  const [name, setName] = React.useState("");
-  const [kind, setKind] = React.useState<string>("hermes");
+  const [kind, setKind] = React.useState<AgentKind>("hermes");
+  const [name, setName] = React.useState(() => suggestedName("hermes"));
   const [busy, setBusy] = React.useState(false);
 
   async function create() {
@@ -541,7 +533,7 @@ function CreateAgentModal({
     try {
       const { agent, connect } = await api<{ agent: AgentFull; connect: { code: string; expiresAt: string } }>(
         "/api/agents",
-        { body: { name: name.trim(), kind, color: AGENT_META[kind as keyof typeof AGENT_META]?.color } },
+        { body: { name: name.trim(), kind, color: AGENT_META[kind].color } },
       );
       onCreated(agent, connect);
     } catch (e) {
@@ -559,6 +551,7 @@ function CreateAgentModal({
             id="agent-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            dir="auto"
             placeholder="e.g. Hermes"
             autoFocus
             onKeyDown={(e) => e.key === "Enter" && create()}
@@ -570,12 +563,15 @@ function CreateAgentModal({
             {AGENT_KINDS.map((k) => (
               <button
                 key={k}
+                type="button"
+                aria-pressed={kind === k}
                 onClick={() => {
                   setKind(k);
-                  if (!name) setName(AGENT_META[k].label === "Custom" ? "" : AGENT_META[k].label);
+                  // Suggest the type's name, unless one was typed.
+                  if (!name || name === suggestedName(kind)) setName(suggestedName(k));
                 }}
                 className={cn(
-                  "flex items-center gap-2 rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
+                  "flex items-center gap-2 rounded-xl border p-2.5 text-start transition-colors cursor-pointer",
                   kind === k ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2",
                 )}
               >
@@ -670,8 +666,8 @@ function ConnectModal({
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-fg-muted">
-            Paste this into your chat with {agent.name}. It contains a one-time code, not the key — the agent trades it
-            for its own key and sets itself up. Nothing to configure on your side.
+            Paste this into your chat with {agent.name}. It holds a one-time code. The agent trades it for
+            its own key and sets itself up.
           </p>
           <div className="relative">
             <pre className="max-h-64 overflow-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed whitespace-pre-wrap break-words">
@@ -680,7 +676,7 @@ function ConnectModal({
           </div>
           <Button variant="primary" size="lg" className="w-full" onClick={() => briefCopy.copy(brief)}>
             {briefCopy.copied ? (
-              <><Check className="h-4 w-4 animate-icon-pop" /> Copied — now paste it to {agent.name}</>
+              <><Check className="h-4 w-4 animate-icon-pop" /> Copied. Paste it to {agent.name}</>
             ) : (
               <><Copy className="h-4 w-4" /> Copy brief</>
             )}
@@ -717,12 +713,12 @@ function KeyRevealModal({
       <div className="space-y-3">
         <div className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2 text-sm text-fg">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          <span>Shown once. The previous key has stopped working. Prefer “Connect” — it needs no key handling.</span>
+          <span>You see this key once, and the previous one has stopped working. “Connect” is easier: the agent fetches its own key.</span>
         </div>
         <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 p-2">
           <code className="flex-1 break-all font-mono text-sm">{value}</code>
           <Button variant="secondary" size="sm" onClick={() => keyCopy.copy(value)}>
-            {keyCopy.copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            {keyCopy.copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {keyCopy.copied ? "Copied" : "Copy"}
           </Button>
         </div>
         <div className="text-xs text-fg-muted">

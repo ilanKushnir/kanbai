@@ -6,6 +6,7 @@ import { Trash2, RotateCcw, NotebookPen, KanbanSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import { useServerState } from "@/components/use-server-state";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
@@ -27,12 +28,18 @@ export function TrashView({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [notes, setNotes] = useServerState(initialNotes);
   const [tickets, setTickets] = useServerState(initialTickets);
   const [busy, setBusy] = React.useState<string | null>(null);
 
   async function act(action: "restore" | "purge", type: "note" | "ticket", item: TrashNote | TrashTicket) {
     const id = item.id;
+    if (action === "purge") {
+      const name = ("title" in item ? item.title : item.body.split("\n")[0]).slice(0, 60);
+      const yes = await confirm({ title: `Delete “${name}” for good?`, body: "It can't be restored after this.", action: "Delete for good" });
+      if (!yes) return;
+    }
     setBusy(id);
     try {
       await api("/api/trash", { method: "POST", body: { action, type, id } });
@@ -46,7 +53,7 @@ export function TrashView({
           onAction: () => undoRestore(type, item),
         });
       } else {
-        toast({ title: "Deleted permanently", variant: "success" });
+        toast({ title: "Deleted for good", variant: "success" });
       }
       router.refresh();
     } catch (e) {
@@ -123,7 +130,7 @@ function Group({ label, count, children }: { label: string; count: number; child
   return (
     <section>
       <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-fg-subtle">
-        {label} <span className="text-fg-subtle/70">{count}</span>
+        {label} <span className="tabular-nums">{count}</span>
       </h2>
       <div className="space-y-2">{children}</div>
     </section>
@@ -149,7 +156,7 @@ function Row({
     <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 shadow-card">
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-fg-muted">{icon}</span>
       <div className="min-w-0 flex-1">
-        <div dir="auto" className="truncate text-sm font-medium">{title}</div>
+        <div dir="auto" className="truncate text-start text-sm font-medium">{title}</div>
         <div className="mt-0.5 truncate text-xs text-fg-subtle">{meta}</div>
       </div>
       <Button variant="secondary" size="sm" onClick={onRestore} disabled={busy} className="shrink-0">
@@ -158,9 +165,9 @@ function Row({
       <button
         onClick={onPurge}
         disabled={busy}
-        title="Delete permanently"
-        aria-label="Delete permanently"
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer disabled:opacity-50"
+        title="Delete for good"
+        aria-label={`Delete “${title.slice(0, 60)}” for good`}
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer disabled:opacity-50"
       >
         <Trash2 className="h-4 w-4" />
       </button>

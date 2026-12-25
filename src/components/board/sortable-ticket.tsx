@@ -29,7 +29,15 @@ export function SortableTicket({
   onDone?: (ticketId: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: ticket.id });
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // Only the card itself drags. React also sends it what happens in its buttons
+  // and in its menus, though those are drawn elsewhere on the page.
+  const own = (e: React.SyntheticEvent) => {
+    const at = e.target as HTMLElement;
+    return e.currentTarget.contains(at) && !at.closest("button");
+  };
+  const dragListeners = Object.fromEntries(
+    Object.entries(listeners ?? {}).map(([name, start]) => [name, (e: React.SyntheticEvent) => own(e) && start(e)]),
+  );
   const [menuAt, setMenuAt] = React.useState<{ x: number; y: number } | null>(null);
   const closeMenu = React.useCallback(() => setMenuAt(null), []);
   const canDone = !!onDone && !ticket.isDone;
@@ -39,9 +47,10 @@ export function SortableTicket({
       id={`tk-${ticket.id}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}
-      {...listeners}
+      {...dragListeners}
       onContextMenu={(e) => {
         // Right-click (desktop): the card's actions at the pointer.
+        if (!own(e)) return;
         e.preventDefault();
         setMenuAt({ x: e.clientX, y: e.clientY });
       }}
@@ -58,7 +67,6 @@ export function SortableTicket({
             // with a pointer, always on touch screens (no hover).
             <button
               type="button"
-              onPointerDown={stop}
               onClick={(e) => {
                 e.stopPropagation();
                 onDone(ticket.id);
@@ -107,7 +115,6 @@ export function SortableTicket({
           trigger={
             <button
               type="button"
-              onPointerDown={stop}
               title="Move to…"
               aria-label="Move to another column"
               className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[0.6875rem] font-medium text-fg-muted hover:bg-surface-2 cursor-pointer"

@@ -134,3 +134,6 @@ export function buildContainers(board: BoardData): Record<string, string[]> {
   });
   return m;
 }
+
+/** An id for a card shown before the server has it. */
+export const newTempId = () => `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

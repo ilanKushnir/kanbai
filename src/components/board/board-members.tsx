@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
-import { cn } from "@/lib/utils";
 
 type BoardMemberRow = {
   userId: string;
@@ -23,35 +23,6 @@ type BoardMemberRow = {
 };
 type AccessLevel = "none" | "view" | "edit";
 
-function SegAccess({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: AccessLevel;
-  disabled?: boolean;
-  onChange: (v: AccessLevel) => void;
-}) {
-  const opts: AccessLevel[] = ["none", "view", "edit"];
-  return (
-    <div className="inline-flex overflow-hidden rounded-lg border border-border text-xs">
-      {opts.map((v) => (
-        <button
-          key={v}
-          disabled={disabled}
-          onClick={() => v !== value && onChange(v)}
-          className={cn(
-            "px-2.5 py-1 capitalize transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-            value === v ? "bg-primary text-primary-fg" : "text-fg-muted hover:bg-surface-2",
-          )}
-        >
-          {v}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /**
  * Board-level sharing: who can see this board, at what level, and sharing by
  * email with an existing KanbAi account — they join the workspace and see the
@@ -61,6 +32,7 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
   const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
   const [members, setMembers] = React.useState<BoardMemberRow[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
   const [canManage, setCanManage] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = React.useState("");
@@ -68,14 +40,15 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
   const [inviteBusy, setInviteBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
+    setFailed(false);
     try {
       const res = await api<{ members: BoardMemberRow[]; canManage: boolean }>(`/api/boards/${boardId}/members`);
       setMembers(res.members);
       setCanManage(res.canManage);
-    } catch (e) {
-      toast({ title: "Couldn't load members", description: e instanceof Error ? e.message : undefined, variant: "error" });
+    } catch {
+      setFailed(true);
     }
-  }, [boardId, toast]);
+  }, [boardId]);
 
   function openModal() {
     setOpen(true);
@@ -134,7 +107,14 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Board members" description={boardName} size="md">
-        {members === null ? (
+        {members === null && failed ? (
+          <div role="alert" className="flex flex-col items-center gap-3 py-6 text-sm text-fg-muted">
+            Couldn&apos;t load the members.
+            <Button size="sm" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        ) : members === null ? (
           <div className="space-y-2 py-2">
             {[0, 1].map((i) => (
               <div key={i} className="h-12 rounded-xl bg-surface-2 animate-pulse-soft" />
@@ -144,7 +124,7 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
           <div className="space-y-4">
             <p className="text-xs text-fg-subtle">
               {withAccess} {withAccess === 1 ? "person has" : "people have"} access. Owners and admins see every
-              board; members need a grant here.
+              board. Members see it once you give them access here.
             </p>
 
             <div className="space-y-2">
@@ -153,19 +133,21 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
                   <Avatar name={m.name} src={m.avatarUrl} color={m.avatarColor ?? undefined} size={30} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium">{m.name}</span>
+                      <span dir="auto" className="truncate text-sm font-medium">{m.name}</span>
                       <Badge tone={m.role === "owner" ? "iris" : m.role === "admin" ? "violet" : "slate"}>
                         {m.role}
                       </Badge>
                     </div>
-                    <div className="truncate text-xs text-fg-subtle">{m.email}</div>
+                    {m.email && <div className="truncate text-xs text-fg-subtle">{m.email}</div>}
                   </div>
                   {m.implicit ? (
                     <span className="inline-flex items-center gap-1 text-xs text-fg-subtle">
                       <ShieldCheck className="h-3.5 w-3.5" /> all boards
                     </span>
                   ) : canManage ? (
-                    <SegAccess
+                    <Segmented<AccessLevel>
+                      label={`Access for ${m.name}`}
+                      options={["none", "view", "edit"]}
                       value={m.level ?? "none"}
                       disabled={busyId === m.userId}
                       onChange={(v) => setLevel(m.userId, v)}
@@ -193,30 +175,17 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
                     type="email"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
+                    aria-label="Their KanbAi email"
                     placeholder="Their KanbAi email"
                   />
                   <div className="flex items-center justify-between gap-3">
-                    <div className="inline-flex overflow-hidden rounded-lg border border-border text-xs">
-                      {(["view", "edit"] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          onClick={() => setInviteLevel(v)}
-                          className={cn(
-                            "px-2.5 py-1 capitalize transition-colors cursor-pointer",
-                            inviteLevel === v ? "bg-primary text-primary-fg" : "text-fg-muted hover:bg-surface-2",
-                          )}
-                        >
-                          {v}
-                        </button>
-                      ))}
-                    </div>
+                    <Segmented label="What they may do" options={["view", "edit"] as const} value={inviteLevel} onChange={setInviteLevel} />
                     <Button type="submit" variant="secondary" size="sm" disabled={inviteBusy || !inviteEmail.trim()}>
                       {inviteBusy ? "Sharing…" : "Share"}
                     </Button>
                   </div>
                   <p className="text-xs text-fg-subtle">
-                    For an existing KanbAi account. They get this board right away — nothing to accept.
+                    For an existing KanbAi account. They see this board right away.
                   </p>
                 </form>
               </div>

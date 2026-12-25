@@ -24,13 +24,16 @@ export function SubtasksSection({
   const subtasks = t.subtasks;
   const done = subtasks.filter((s) => s.completed).length;
 
-  async function call(path: string, options?: { method?: string; body?: unknown }) {
+  /** Resolves false (and says so) when it didn't save. */
+  async function call(path: string, options?: { method?: string; body?: unknown }): Promise<boolean> {
     setBusy(true);
     try {
       const { ticket: next } = await api<{ ticket: SerializedTicket }>(path, options);
       onTicket(next);
+      return true;
     } catch (e) {
       toast({ title: "Couldn't update subtasks", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -40,23 +43,37 @@ export function SubtasksSection({
     const title = newTitle.trim();
     if (!title || busy) return;
     setNewTitle("");
-    await call(`/api/tickets/${t.id}/subtasks`, { body: { title } });
+    // Not saved: back into the field, unless something new was typed there.
+    if (!(await call(`/api/tickets/${t.id}/subtasks`, { body: { title } }))) setNewTitle((now) => now || title);
   }
 
   function toggle(id: string, completed: boolean) {
     void call(`/api/tickets/${t.id}/subtasks/${id}`, { method: "PATCH", body: { completed } });
   }
 
-  function saveTitle(id: string) {
+  async function saveTitle(id: string) {
     const title = editTitle.trim();
     setEditingId(null);
     const current = subtasks.find((s) => s.id === id);
     if (!title || !current || title === current.title) return;
-    void call(`/api/tickets/${t.id}/subtasks/${id}`, { method: "PATCH", body: { title } });
+    if (!(await call(`/api/tickets/${t.id}/subtasks/${id}`, { method: "PATCH", body: { title } }))) setEditingId((now) => now ?? id);
   }
 
-  function remove(id: string) {
-    void call(`/api/tickets/${t.id}/subtasks/${id}`, { method: "DELETE" });
+  async function remove(s: SerializedTicket["subtasks"][number]) {
+    const path = `/api/tickets/${t.id}/subtasks`;
+    const orderedIds = subtasks.map((x) => x.id);
+    if (!(await call(`${path}/${s.id}`, { method: "DELETE" }))) return;
+    toast({
+      title: "Subtask deleted",
+      description: s.title,
+      actionLabel: "Undo",
+      duration: 7000,
+      onAction: async () => {
+        if (!(await call(path, { body: { id: s.id, title: s.title } }))) return;
+        if (s.completed) await call(`${path}/${s.id}`, { method: "PATCH", body: { completed: true } });
+        await call(`${path}/reorder`, { body: { orderedIds } });
+      },
+    });
   }
 
   function move(id: string, dir: -1 | 1) {
@@ -82,7 +99,7 @@ export function SubtasksSection({
       {subtasks.length > 0 && (
         <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
           <div
-            className="h-full rounded-full bg-success transition-all"
+            className="h-full rounded-full bg-success transition-[width] duration-200"
             style={{ width: `${Math.round((done / subtasks.length) * 100)}%` }}
           />
         </div>
@@ -106,7 +123,7 @@ export function SubtasksSection({
                 "grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors cursor-pointer",
                 s.completed
                   ? "border-success bg-success text-success-fg"
-                  : "border-border hover:border-success",
+                  : "border-fg-subtle hover:border-success",
               )}
             >
               {s.completed && <Check className="h-3.5 w-3.5" />}
@@ -118,9 +135,9 @@ export function SubtasksSection({
                 autoFocus
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                onBlur={() => saveTitle(s.id)}
+                onBlur={() => void saveTitle(s.id)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") saveTitle(s.id);
+                  if (e.key === "Enter") e.currentTarget.blur();
                   if (e.key === "Escape") {
                     e.preventDefault();
                     setEditingId(null);
@@ -162,7 +179,7 @@ export function SubtasksSection({
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
               <button
-                onClick={() => remove(s.id)}
+                onClick={() => void remove(s)}
                 disabled={busy}
                 aria-label={`Delete “${s.title}”`}
                 className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer"

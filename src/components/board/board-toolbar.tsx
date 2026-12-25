@@ -26,6 +26,13 @@ export function Toolbar({
   sortPref: BoardSort;
   onSortAll: (key: SortKey | undefined) => void;
 }) {
+  // The field answers at once; the board follows when it can.
+  const [q, setQ] = React.useState(filters.q);
+  function search(text: string) {
+    setQ(text);
+    React.startTransition(() => setFilters((f) => ({ ...f, q: text })));
+  }
+
   function toggleSet(key: "priorities" | "labelIds", value: string) {
     setFilters((f) => {
       const next = new Set(f[key]);
@@ -41,11 +48,11 @@ export function Toolbar({
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
         <input
           dir="auto"
-          value={filters.q}
-          onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
+          value={q}
+          onChange={(e) => search(e.target.value)}
           placeholder="Filter cards…"
           aria-label="Filter cards by text"
-          className="h-9 w-36 rounded-lg border border-border bg-surface pl-8 pr-3 text-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-44 sm:focus:w-60"
+          className="h-9 w-36 rounded-lg border border-border bg-surface pl-8 pr-3 text-sm outline-none transition-[width,border-color] duration-150 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-44 sm:focus:w-60"
         />
       </div>
 
@@ -137,7 +144,10 @@ export function Toolbar({
 
       {activeFilterCount > 0 && (
         <button
-          onClick={() => setFilters({ q: "", priorities: new Set(), labelIds: new Set(), assignee: "any" })}
+          onClick={() => {
+            setQ("");
+            setFilters({ q: "", priorities: new Set(), labelIds: new Set(), assignee: "any" });
+          }}
           className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-sm text-fg-muted hover:bg-surface-2 hover:text-fg cursor-pointer"
         >
           <X className="h-3.5 w-3.5" /> Clear

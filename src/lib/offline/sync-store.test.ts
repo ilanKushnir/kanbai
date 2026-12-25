@@ -1,4 +1,4 @@
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 
 import type { TodayNote, TodayTicket } from "@/lib/today-model";
@@ -62,6 +62,8 @@ beforeEach(() => {
   offline = false;
   respond = () => ({ status: 200, body: {} });
 });
+// Stops the store's heartbeat, which would keep the process open.
+after(() => sync.clearOfflineData());
 
 test("offline: a completed task stays completed, is saved, and syncs once back online", async () => {
   sync.ingestServer("u:w", data([note("n1")]), Date.now());
@@ -209,4 +211,19 @@ test("sign-out clears everything stored on the device", () => {
   sync.clearOfflineData();
   assert.ok(![...store.keys()].some((k) => k.startsWith("kanbai:today:")));
   assert.equal(sync.getSnapshot().data, null);
+});
+
+test("a 401 holds the queue until the same person signs in again, then it goes out", async () => {
+  sync.ingestServer("u:w", data([note("n1")]), Date.now());
+  respond = () => ({ status: 401, body: { error: { message: "Sign in" } } });
+  sync.enqueue({ kind: "note.patch", id: "n1", body: { body: "edited" }, optimistic: { body: "edited" } });
+  await settle();
+  assert.equal(sync.getSnapshot().status.authNeeded, true);
+  assert.equal(sync.getSnapshot().status.pending, 1);
+
+  respond = () => ({ status: 200, body: {} });
+  sync.startSync("u:w");
+  await settle();
+  assert.equal(sync.getSnapshot().status.authNeeded, false);
+  assert.equal(sync.getSnapshot().status.pending, 0);
 });
