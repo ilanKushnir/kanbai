@@ -162,7 +162,7 @@ export function MonthCell({ inMonth, edge, ...p }: CellProps & { inMonth: boolea
       <div className="lg:hidden">
         <Dots items={p.items} events={p.events} feedColor={p.feedColor} faded={!inMonth} />
       </div>
-      <div className={cn("mt-1 hidden space-y-0.5 lg:block", !inMonth && "opacity-45")}>
+      <div className={cn("mt-1 hidden space-y-1 lg:block", !inMonth && "opacity-45")}>
         {shown.map((x) =>
           x.kind === "event" ? (
             <EventChip key={x.e.id} event={x.e} color={p.feedColor.get(x.e.feedId) ?? "blue"} />
