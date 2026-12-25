@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import { api } from "@/lib/client-api";
 import { timeAgo } from "@/lib/utils";
 
@@ -211,9 +212,15 @@ function SystemInviteItem({ invite }: { invite: SystemInviteRow }) {
 function WorkspaceItem({ ws, first }: { ws: WorkspaceRow; first: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
 
   async function del() {
-    if (!confirm(`Delete workspace "${ws.name}" and ALL its boards, tickets, and agents? This can't be undone.`)) return;
+    const yes = await confirm({
+      title: `Delete “${ws.name}”?`,
+      body: "All its boards, tickets and agents are deleted for everyone in it. This can't be undone.",
+      action: "Delete workspace",
+    });
+    if (!yes) return;
     try {
       await api(`/api/admin/workspaces/${ws.id}`, { method: "DELETE" });
       toast({ title: "Workspace deleted" });
@@ -287,7 +294,11 @@ function UserItem({ user, isSelf, first }: { user: UserRow; isSelf: boolean; fir
       <Menu
         align="end"
         trigger={
-          <button className="grid h-8 w-8 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer">
+          <button
+            type="button"
+            aria-label={`Options for ${user.name}`}
+            className="grid h-9 w-9 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer"
+          >
             <MoreHorizontal className="h-4 w-4" />
           </button>
         }
@@ -299,7 +310,7 @@ function UserItem({ user, isSelf, first }: { user: UserRow; isSelf: boolean; fir
                 close();
                 patch({ systemRole: isAdmin ? "user" : "admin" }, isAdmin ? "Admin revoked" : "Made system admin");
               }}
-              className={isSelf && isAdmin ? "pointer-events-none opacity-40" : ""}
+              disabled={isSelf && isAdmin}
             >
               {isAdmin ? "Revoke system admin" : "Make system admin"}
             </MenuItem>
@@ -308,7 +319,8 @@ function UserItem({ user, isSelf, first }: { user: UserRow; isSelf: boolean; fir
                 close();
                 patch({ status: disabled ? "active" : "disabled" }, disabled ? "User enabled" : "User disabled");
               }}
-              className={isSelf ? "pointer-events-none opacity-40" : disabled ? "" : "text-danger hover:bg-danger-soft"}
+              disabled={isSelf}
+              className={disabled ? "" : "text-danger hover:bg-danger-soft"}
             >
               {disabled ? "Enable account" : "Disable account"}
             </MenuItem>

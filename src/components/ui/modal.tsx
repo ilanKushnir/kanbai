@@ -4,12 +4,14 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLayer, useMounted } from "./layer";
 
 export function Modal({
   open,
   onClose,
   children,
   title,
+  label,
   description,
   size = "md",
   className,
@@ -19,28 +21,30 @@ export function Modal({
   onClose: () => void;
   children: React.ReactNode;
   title?: React.ReactNode;
+  /** Accessible name for a dialog that draws its own heading (no `title`). */
+  label?: string;
   description?: React.ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
   hideClose?: boolean;
 }) {
-  const [mounted, setMounted] = React.useState(false);
-  React.useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
+  const descriptionId = React.useId();
+  useLayer(panelRef, open && mounted, onClose);
 
   React.useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
     const prevBody = document.body.style.overflow;
     const prevHtml = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevBody;
       document.documentElement.style.overflow = prevHtml;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   // iOS doesn't shrink the page for the on-screen keyboard: a bottom sheet would
   // sit behind it. Follow the visual viewport instead, so the sheet (and the
@@ -79,10 +83,15 @@ export function Modal({
         aria-hidden
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-label={title ? undefined : label}
+        aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
         className={cn(
-          "relative w-full bg-surface shadow-lg border border-border",
+          "relative w-full bg-surface shadow-lg border border-border outline-none",
           "rounded-t-2xl sm:rounded-2xl",
           "max-h-[92%] sm:max-h-[88%] flex flex-col",
           "animate-slide-up sm:animate-scale-in",
@@ -94,13 +103,22 @@ export function Modal({
         {(title || !hideClose) && (
           <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3 shrink-0">
             <div className="min-w-0">
-              {title && <h2 className="text-lg font-semibold tracking-tight truncate">{title}</h2>}
-              {description && <p className="text-sm text-fg-muted mt-0.5">{description}</p>}
+              {title && (
+                <h2 id={titleId} dir="auto" className="text-lg font-semibold tracking-tight truncate">
+                  {title}
+                </h2>
+              )}
+              {description && (
+                <p id={descriptionId} dir="auto" className="text-sm text-fg-muted mt-0.5">
+                  {description}
+                </p>
+              )}
             </div>
             {!hideClose && (
               <button
+                type="button"
                 onClick={onClose}
-                className="shrink-0 -mr-1 -mt-1 grid h-8 w-8 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors cursor-pointer"
+                className="shrink-0 -mr-1 -mt-1 grid h-9 w-9 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="h-4.5 w-4.5" />

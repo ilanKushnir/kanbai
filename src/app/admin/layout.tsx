@@ -3,6 +3,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { requireSystemAdmin } from "@/lib/auth";
 import { Logo } from "@/components/brand/Logo";
 import { ToastProvider } from "@/components/ui/toast";
+import { ConfirmProvider } from "@/components/ui/confirm";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await requireSystemAdmin();
   return (
     <ToastProvider>
+      <ConfirmProvider>
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface/80 px-4 backdrop-blur-md md:px-6">
         <div className="flex items-center gap-3">
@@ -24,6 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </header>
       <main>{children}</main>
     </div>
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

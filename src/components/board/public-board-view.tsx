@@ -51,7 +51,7 @@ function ReadOnlyTicket({ ticket, onClose }: { ticket: SerializedPublicTicket; o
   // Done tickets show completion, never a stale "overdue".
   const due = ticket.isDone ? completionMeta(ticket.completedAt) : dueMeta(ticket.dueDate);
   return (
-    <Modal open onClose={onClose} size="lg">
+    <Modal open onClose={onClose} size="lg" label={ticket.title}>
       <div className="flex items-center gap-2 pb-2 text-xs text-fg-subtle">
         {ticket.number != null && <span className="font-medium">#{ticket.number}</span>}
         <span>·</span>

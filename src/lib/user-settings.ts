@@ -1,7 +1,6 @@
 // Client-safe parsing of the User.settings JSON blob (personal preferences).
 
 export type LandingPage = "today" | "boards";
-export type Handedness = "right" | "left";
 export type DictationLanguage = "auto" | "en" | "he" | "es" | "fr" | "de" | "it" | "pt" | "ar" | "ru" | "zh" | "ja" | "ko";
 /** An external calendar shown read-only in Plan (e.g. Google's "secret address in iCal format"). */
 export type CalendarFeed = { id: string; name: string; url: string; color: string };
@@ -10,8 +9,6 @@ export type UserSettings = {
   defaultLanding: LandingPage;
   /** First day of the week: 0 = Sunday … 6 = Saturday. Drives Notes scheduling. */
   weekStartsOn: number;
-  /** Which hand holds the phone — puts mobile drag handles on that side. */
-  handedness: Handedness;
   /** Preferred server-side Whisper transcription language. */
   dictationLanguage: DictationLanguage;
   /** Boards the user pinned on the Boards page (ids across all their workspaces). */
@@ -25,7 +22,6 @@ export type UserSettings = {
 export const DEFAULT_USER_SETTINGS: UserSettings = {
   defaultLanding: "today",
   weekStartsOn: 0,
-  handedness: "right",
   dictationLanguage: "auto",
   pinnedBoardIds: [],
   whatsNewSeen: null,
@@ -94,7 +90,6 @@ export function parseUserSettings(raw?: string | null): UserSettings {
         typeof o.weekStartsOn === "number" && o.weekStartsOn >= 0 && o.weekStartsOn <= 6
           ? Math.floor(o.weekStartsOn)
           : 0,
-      handedness: o.handedness === "left" ? "left" : "right",
       dictationLanguage: o.dictationLanguage && DICTATION_VALUES.includes(o.dictationLanguage) ? o.dictationLanguage : "auto",
       pinnedBoardIds: parsePinnedBoardIds(o.pinnedBoardIds),
       whatsNewSeen: typeof o.whatsNewSeen === "string" ? o.whatsNewSeen.slice(0, 32) : null,

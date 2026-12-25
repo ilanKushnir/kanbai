@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Archive, RotateCcw, Trash2, ChevronDown } from "lucide-react";
 import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { useServerState } from "@/components/use-server-state";
+import { useConfirm } from "@/components/ui/confirm";
 import { api } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +15,11 @@ type ArchivedBoard = { id: string; name: string; slug: string; color: string };
 export function ArchivedBoards({ boards: initial }: { boards: ArchivedBoard[] }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [boards, setBoards] = React.useState(initial);
+  const confirm = useConfirm();
+  const [boards, setBoards] = useServerState(initial);
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
 
-  React.useEffect(() => setBoards(initial), [initial]);
   if (boards.length === 0) return null;
 
   async function restore(b: ArchivedBoard) {
@@ -35,7 +37,12 @@ export function ArchivedBoards({ boards: initial }: { boards: ArchivedBoard[] })
   }
 
   async function remove(b: ArchivedBoard) {
-    if (!confirm(`Delete "${b.name}" and all its tickets? This can't be undone.`)) return;
+    const yes = await confirm({
+      title: `Delete “${b.name}”?`,
+      body: "The board and all its tickets are deleted. This can't be undone.",
+      action: "Delete board",
+    });
+    if (!yes) return;
     setBusy(b.id);
     try {
       await api(`/api/boards/${b.id}`, { method: "DELETE" });

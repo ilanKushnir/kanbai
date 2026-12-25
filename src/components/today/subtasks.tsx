@@ -121,6 +121,7 @@ export function SubtaskList({
                       add();
                     }
                     if (e.key === "Escape") {
+                      e.preventDefault();
                       setDraft("");
                       setAdding(false);
                     }
@@ -174,6 +175,7 @@ function SubtaskRow({ item, onEdit, readOnly }: { item: SubtaskItem; onEdit: (e:
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") {
+              e.preventDefault();
               setDraft(item.title);
               setEditing(false);
             }
@@ -243,9 +245,9 @@ export function useCompleteGuard() {
   };
 
   const dialog = (
-    <Modal open={ask != null} onClose={() => answer(null)} size="sm" hideClose>
+    <Modal open={ask != null} onClose={() => answer(null)} size="sm" hideClose label="Subtasks are still open">
       {ask && (
-        <div className="px-5 pt-5 pb-5">
+        <div>
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-fg-muted">
               <SubtaskRing done={0} total={1} className="h-4.5 w-4.5" />
@@ -280,7 +282,7 @@ export function useCompleteGuard() {
               onClick={() => answer("only")}
               className="h-10 rounded-xl border border-border text-sm font-medium text-fg transition-[background-color,scale] duration-150 hover:bg-surface-2 active:scale-[0.96] cursor-pointer"
             >
-              Just the task — leave them open
+              Just the task, leave them open
             </button>
             <button type="button" onClick={() => answer(null)} className="h-9 text-sm text-fg-subtle transition-colors duration-150 hover:text-fg cursor-pointer">
               Cancel

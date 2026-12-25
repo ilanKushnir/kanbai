@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/avatar-colors";
@@ -31,6 +32,7 @@ type Props = {
 export function AccountView({ isManager, user }: Props) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
 
   const [name, setName] = React.useState(user.name);
   const [email, setEmail] = React.useState(user.email);
@@ -85,11 +87,17 @@ export function AccountView({ isManager, user }: Props) {
   }
 
   async function signOutEverywhere() {
-    if (!confirm("Sign out of all devices? You'll need to log in again.")) return;
+    const yes = await confirm({
+      title: "Sign out everywhere?",
+      body: "Every device is signed out, including this one. Agents keep working.",
+      action: "Sign out everywhere",
+    });
+    if (!yes) return;
     try {
       await api("/api/account/sessions", { method: "DELETE" });
-    } finally {
       window.location.assign("/login");
+    } catch (e) {
+      toast({ title: "Couldn't sign out", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }
   }
 

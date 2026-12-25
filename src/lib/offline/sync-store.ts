@@ -24,6 +24,12 @@ const SEND_TIMEOUT_MS = 15_000;
 const PROBE_TIMEOUT_MS = 6_000;
 /** Confirmed ops stay replayed this long, covering refreshes that raced them. */
 const SETTLE_MS = 15_000;
+/**
+ * The app itself answered 500 (not a gateway in front of it): the server is up
+ * and this one op fails. Retry a while, then give it up so the edits queued
+ * behind it still get through.
+ */
+const MAX_SERVER_ERRORS = 6;
 
 type Persisted = { scope: string; base: TodayData | null; baseAt: number; ops: TodayOp[] };
 
@@ -51,6 +57,7 @@ let baseAt = 0;
 let ops: TodayOp[] = [];
 let settled: { op: TodayOp; until: number }[] = [];
 const confirmedIds = new Set<string>();
+const serverErrors = new Map<string, number>();
 let status: SyncStatus = {
   online: true,
   syncing: false,
@@ -223,6 +230,7 @@ export function clearOfflineData() {
   base = null;
   ops = [];
   settled = [];
+  serverErrors.clear();
   emit();
 }
 
@@ -291,6 +299,11 @@ async function flush() {
         const text = await res.text();
         try {
           body = text ? JSON.parse(text) : {};
+          if (res.status === 500 && (body as { error?: unknown }).error) {
+            const n = (serverErrors.get(op.opId) ?? 0) + 1;
+            serverErrors.set(op.opId, n);
+            if (n >= MAX_SERVER_ERRORS) outcome = "rejected";
+          }
         } catch {
           // A 2xx that isn't our JSON is a proxy page, not the app: retry later.
           if (outcome === "ok" && res.status !== 204) outcome = "network";
@@ -310,6 +323,7 @@ async function flush() {
       }
       // Confirmed or rejected: either way this op is finished.
       confirmedIds.add(op.opId);
+      serverErrors.delete(op.opId);
       ops = ops.filter((o) => o.opId !== op.opId);
       if (outcome === "ok" && base) {
         base = confirmOp(base, op, body);

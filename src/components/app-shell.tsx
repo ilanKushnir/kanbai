@@ -76,9 +76,8 @@ function Shell({
   workspaces: WorkspaceOption[];
   /** Open items due today or overdue (the Today nav badge). */
   todayCount: number;
-  /** Nav label for the agent page — the agent's name when there is exactly one. */
 }) {
-  const userMenuProps = { userName, userEmail, userAvatarUrl, userAvatarColor, isManager, isSystemAdmin, workspaces };
+  const userMenuProps = { userName, userEmail, userAvatarUrl, userAvatarColor, isSystemAdmin, workspaces };
   const pathname = usePathname();
   const router = useRouter();
   // In focus, Today is the whole app: no sidebar, top bar or tab bar.
@@ -147,15 +146,15 @@ function Shell({
         return;
       }
       const el = e.target as HTMLElement | null;
-      const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (e.key === "/" && !typing && !paletteOpen) {
+      const busy = el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]");
+      if (e.key === "/" && !busy) {
         e.preventDefault();
         setPaletteOpen(true);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [paletteOpen]);
+  }, []);
 
   return (
     <div className="kb-app flex h-dvh overflow-hidden bg-bg">
@@ -172,7 +171,7 @@ function Shell({
           </div>
         </div>
 
-        <nav className="px-3 mt-1 space-y-0.5">
+        <nav aria-label="Main" className="px-3 mt-1 space-y-0.5">
           {desktopNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
@@ -180,6 +179,7 @@ function Shell({
               <Link
                 key={item.key}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   active ? "bg-primary-soft text-primary-soft-fg" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
@@ -205,7 +205,7 @@ function Shell({
             {isManager && (
               <Link
                 href="/boards?new=1"
-                className="grid h-5 w-5 place-items-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors"
+                className="grid h-6 w-6 place-items-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors"
                 aria-label="New board"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -217,6 +217,7 @@ function Shell({
               <Link
                 key={b.id}
                 href={`/boards/${b.slug}`}
+                aria-current={pathname === `/boards/${b.slug}` ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors",
                   pathname === `/boards/${b.slug}` ? "bg-surface-2 text-fg font-medium" : "text-fg-muted hover:bg-surface-2 hover:text-fg",
@@ -233,6 +234,7 @@ function Shell({
         <div className="mt-auto border-t border-border p-2.5">
           <div className="mb-1 flex items-center gap-1">
             <button
+              type="button"
               onClick={() => setPaletteOpen(true)}
               className="flex flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg-muted cursor-pointer"
             >
@@ -244,7 +246,7 @@ function Shell({
               <Settings className="h-4 w-4" />
             </Link>
           </div>
-          <UserMenu placement="up" {...userMenuProps} />
+          <UserMenu {...userMenuProps} />
           <div className="mt-1.5 text-center text-[0.625rem] text-fg-subtle">powered by {POWERED_BY}</div>
         </div>
       </aside>
@@ -258,7 +260,7 @@ function Shell({
             <SyncIndicator />
             <NotificationBell />
             <FocusToggle className="mr-1" />
-            <UserMenu compact placement="down" {...userMenuProps} />
+            <UserMenu compact {...userMenuProps} />
           </div>
         </header>
 
@@ -274,7 +276,7 @@ function Shell({
       {/* ── Mobile bottom nav ───────────────────────────── */}
       {/* In the layout flow (not position:fixed) so it sits on the real bottom
           edge even where iOS standalone mis-sizes the fixed viewport. */}
-      <nav className={cn("kb-tabbar md:hidden shrink-0 z-30 border-t border-border bg-surface", focused && "hidden")}>
+      <nav aria-label="Main" className={cn("kb-tabbar md:hidden shrink-0 z-30 border-t border-border bg-surface", focused && "hidden")}>
         <div className="relative grid" style={{ gridTemplateColumns: `repeat(${mobileNav.length}, minmax(0, 1fr))` }}>
           {/* One pill that glides to the active tab. */}
           {activeTab >= 0 && (
@@ -294,6 +296,7 @@ function Shell({
               <Link
                 key={item.key}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "kb-tab relative flex flex-col items-center gap-0.5 pt-1.5 pb-1 text-[0.625rem] font-medium transition-colors duration-150",
                   active ? "text-primary" : "text-fg-subtle",
@@ -322,7 +325,14 @@ function Shell({
       </nav>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} boards={boards} />
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          boards={boards}
+          pages={mobileNav}
+          canCreateBoards={isManager}
+        />
+      )}
     </div>
   );
 }

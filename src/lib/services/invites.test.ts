@@ -31,7 +31,7 @@ let boardId: string;
 let root: { id: string; systemRole: string }; // system admin, workspace owner
 let wsAdmin: string; // workspace admin (NOT system admin)
 let member: string; // plain workspace member
-let outsiderEmail = "freja@inv.test"; // existing account, not in the workspace
+const outsiderEmail = "freja@inv.test"; // existing account, not in the workspace
 let outsider: string;
 
 async function wipe() {

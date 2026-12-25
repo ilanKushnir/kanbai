@@ -37,20 +37,18 @@ type Props = {
   isOwner: boolean;
   defaultLanding: string;
   weekStartsOn: number;
-  handedness: string;
   dictationLanguage: string;
   workspaceId: string;
   workspace: { name: string; snapshotLimit: number } | null;
   calendarFeeds: PublicFeed[];
 };
 
-export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn, handedness, dictationLanguage, workspaceId, workspace, calendarFeeds }: Props) {
+export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn, dictationLanguage, workspaceId, workspace, calendarFeeds }: Props) {
   const router = useRouter();
   const { toast } = useToast();
 
   const [landing, setLanding] = React.useState(defaultLanding);
   const [weekStart, setWeekStart] = React.useState(String(weekStartsOn));
-  const [hand, setHand] = React.useState(handedness);
   const [dictLang, setDictLang] = React.useState(dictationLanguage);
 
   async function savePref(body: Record<string, unknown>) {
@@ -71,11 +69,6 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
   function saveWeekStart(value: string) {
     setWeekStart(value);
     void savePref({ weekStartsOn: Number(value) });
-  }
-
-  function saveHand(value: string) {
-    setHand(value);
-    void savePref({ handedness: value });
   }
 
   function saveDictationLanguage(value: string) {

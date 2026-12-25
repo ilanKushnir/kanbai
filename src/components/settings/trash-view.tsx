@@ -6,6 +6,7 @@ import { Trash2, RotateCcw, NotebookPen, KanbanSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
+import { useServerState } from "@/components/use-server-state";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
 import { timeAgo } from "@/lib/utils";
@@ -26,12 +27,9 @@ export function TrashView({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [notes, setNotes] = React.useState(initialNotes);
-  const [tickets, setTickets] = React.useState(initialTickets);
+  const [notes, setNotes] = useServerState(initialNotes);
+  const [tickets, setTickets] = useServerState(initialTickets);
   const [busy, setBusy] = React.useState<string | null>(null);
-
-  React.useEffect(() => setNotes(initialNotes), [initialNotes]);
-  React.useEffect(() => setTickets(initialTickets), [initialTickets]);
 
   async function act(action: "restore" | "purge", type: "note" | "ticket", item: TrashNote | TrashTicket) {
     const id = item.id;

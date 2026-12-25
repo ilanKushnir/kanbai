@@ -9,6 +9,7 @@ import { Input, Label } from "@/components/ui/input";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { api } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
@@ -359,6 +360,7 @@ function AccessModal({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [role, setRole] = React.useState<"member" | "admin">(member.role === "admin" ? "admin" : "member");
   const [access, setAccess] = React.useState<Record<string, AccessLevel>>(() => {
     const r: Record<string, AccessLevel> = {};
@@ -384,7 +386,12 @@ function AccessModal({
   }
 
   async function remove() {
-    if (!confirm(`Remove ${member.name} from this workspace?`)) return;
+    const yes = await confirm({
+      title: `Remove ${member.name}?`,
+      body: "They lose access to this workspace right away. You can invite them again.",
+      action: "Remove member",
+    });
+    if (!yes) return;
     try {
       await api(`/api/members/${member.userId}`, { method: "DELETE" });
       toast({ title: `${member.name} removed` });

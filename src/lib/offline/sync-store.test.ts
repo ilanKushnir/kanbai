@@ -132,6 +132,56 @@ test("a server error keeps the op queued; a refusal drops it; deleting the alrea
   assert.deepEqual(view().notes.map((n) => n.id), ["n1"]);
 });
 
+test("an op the app keeps failing on is given up, so the edits behind it get through", async () => {
+  sync.ingestServer("u:w", data([note("bad"), note("n2")]), Date.now());
+  respond = (c) =>
+    c.path === "/api/notes/bad"
+      ? { status: 500, body: { error: { message: "boom" } } }
+      : { status: 200, body: { note: note("n2", { priority: "high" }) } };
+  const events: string[] = [];
+  const off = sync.onSyncEvent((e) => events.push(e.type));
+  sync.enqueue({ kind: "note.patch", id: "bad", body: { priority: "low" }, optimistic: { priority: "low" } });
+  sync.enqueue({ kind: "note.patch", id: "n2", body: { priority: "high" }, optimistic: { priority: "high" } });
+  await settle();
+  assert.equal(sync.getSnapshot().status.pending, 2, "the first failures only wait");
+  for (let i = 0; i < 6; i++) {
+    sync.retryNow();
+    await settle();
+  }
+  off();
+  assert.equal(sync.getSnapshot().status.pending, 0);
+  assert.ok(events.includes("rejected"));
+  assert.equal(view().notes.find((n) => n.id === "bad")!.priority, "none", "the failed edit is rolled back");
+  assert.equal(view().notes.find((n) => n.id === "n2")!.priority, "high");
+});
+
+test("a gateway error never gives an op up", async () => {
+  sync.ingestServer("u:w", data([note("n1")]), Date.now());
+  respond = () => ({ status: 502, body: { error: { message: "bad gateway" } } });
+  sync.enqueue({ kind: "note.patch", id: "n1", body: { priority: "high" }, optimistic: { priority: "high" } });
+  for (let i = 0; i < 10; i++) {
+    sync.retryNow();
+    await settle();
+  }
+  assert.equal(sync.getSnapshot().status.pending, 1);
+});
+
+test("undoing a delete brings the task back, offline too", async () => {
+  sync.ingestServer("u:w", data([note("n1", { priority: "high" })]), Date.now());
+  offline = true;
+  sync.enqueue({ kind: "note.delete", id: "n1" });
+  assert.equal(view().notes.length, 0);
+  sync.enqueue({ kind: "note.restore", note: note("n1", { priority: "high" }) });
+  assert.equal(view().notes[0].priority, "high");
+
+  offline = false;
+  sync.retryNow();
+  await settle();
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["DELETE /api/notes/n1", "POST /api/trash"]);
+  assert.deepEqual(calls[1].body, { action: "restore", type: "note", id: "n1" });
+  assert.equal(view().notes[0].priority, "high");
+});
+
 test("a page from the offline cache never overwrites newer saved data", async () => {
   const t = Date.now();
   sync.ingestServer("u:w", data([note("n1", { body: "newer" })]), t);

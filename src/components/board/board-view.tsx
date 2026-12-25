@@ -338,7 +338,6 @@ export function BoardView({
     setCols(buildCols(board));
     setTicketsById(buildTicketsById(board));
     setCont(buildContainers(board));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board]);
 
   // Keep an open board fresh: revalidate when the tab regains focus.
@@ -403,7 +402,11 @@ export function BoardView({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    // Space picks a card up and drops it; Enter opens it.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
+    }),
   );
 
   // Pointer-first collision detection (the canonical dnd-kit multi-container
@@ -835,7 +838,6 @@ export function BoardView({
     const cur = keyOf(containersRef.current, id);
     if (cur) setCont({ ...containersRef.current, [cur]: containersRef.current[cur].filter((x) => x !== id) });
     setSelectedId(null);
-    toast({ title: "Ticket deleted", variant: "default" });
   }
 
   const hasDoneColumn = cols.some((c) => c.isDone);
@@ -886,19 +888,20 @@ export function BoardView({
     return ticket;
   }
 
-  // Keyboard navigation across cards (arrows move, Enter opens). Skips when
-  // a modal/palette is open or the user is typing.
+  // Keyboard navigation across cards (arrows move, Enter opens). Only from the
+  // page itself or a card: any other focused control keeps its own keys, and so
+  // does a card being dragged with the keyboard.
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (selectedId) return;
-      const ae = document.activeElement as HTMLElement | null;
-      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return;
+      if (selectedId || activeIdRef.current || e.defaultPrevented) return;
+      const ae = document.activeElement;
+      if (ae && ae !== document.body && !ae.id.startsWith("tk-") && ae.tagName !== "MAIN") return;
       if (document.querySelector("[role=dialog], [role=menu]")) return;
       if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
       const all = gridRef.current;
       if (!all.some((c) => c.ids.length)) return;
       e.preventDefault();
-      const cur = focusedRef.current;
+      const cur = ae?.id.startsWith("tk-") ? ae.id.slice(3) : focusedRef.current;
       let ci = all.findIndex((c) => c.ids.includes(cur ?? ""));
       if (ci < 0) {
         setFocusedId(all.find((c) => c.ids.length)!.ids[0]);
@@ -927,8 +930,10 @@ export function BoardView({
   }, [selectedId]);
 
   React.useEffect(() => {
-    if (focusedId)
-      document.getElementById(`tk-${focusedId}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!focusedId) return;
+    const el = document.getElementById(`tk-${focusedId}`);
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    el?.focus({ preventScroll: true }); // a screen reader follows along
   }, [focusedId]);
 
   const view = activeId ? containers : sortedContainers;
@@ -987,7 +992,6 @@ export function BoardView({
         setFilters={setFilters}
         activeFilterCount={activeFilterCount}
         labels={board.labels}
-        agents={agents}
         switcher={switcher}
         sortPref={sortPref}
         onSortAll={(key) => saveSortPref({ all: key, cols: {} })}
@@ -1084,7 +1088,6 @@ function Toolbar({
   setFilters,
   activeFilterCount,
   labels,
-  agents,
   switcher,
   sortPref,
   onSortAll,
@@ -1093,7 +1096,6 @@ function Toolbar({
   setFilters: React.Dispatch<React.SetStateAction<Filters>>;
   activeFilterCount: number;
   labels: { id: string; name: string; color: string }[];
-  agents: AgentLite[];
   switcher?: React.ReactNode;
   sortPref: BoardSort;
   onSortAll: (key: SortKey | undefined) => void;
@@ -1101,7 +1103,7 @@ function Toolbar({
   function toggleSet(key: "priorities" | "labelIds", value: string) {
     setFilters((f) => {
       const next = new Set(f[key]);
-      next.has(value) ? next.delete(value) : next.add(value);
+      if (!next.delete(value)) next.add(value);
       return { ...f, [key]: next };
     });
   }
@@ -1116,13 +1118,17 @@ function Toolbar({
           value={filters.q}
           onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
           placeholder="Filter cards…"
+          aria-label="Filter cards by text"
           className="h-9 w-36 rounded-lg border border-border bg-surface pl-8 pr-3 text-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-44 sm:focus:w-60"
         />
       </div>
 
       <Menu
+        kind="dialog"
+        label="Filter cards"
         trigger={
           <button
+            type="button"
             className={cn(
               "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors cursor-pointer",
               activeFilterCount ? "border-primary bg-primary-soft text-primary-soft-fg" : "border-border hover:bg-surface-2",
@@ -1158,7 +1164,7 @@ function Toolbar({
                 {labels.map((l) => (
                   <CheckRow key={l.id} on={filters.labelIds.has(l.id)} onClick={() => toggleSet("labelIds", l.id)}>
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tone(l.color).dot }} />
-                    {l.name}
+                    <span dir="auto" className="min-w-0 truncate">{l.name}</span>
                   </CheckRow>
                 ))}
               </>
@@ -1178,8 +1184,10 @@ function Toolbar({
       <Menu
         trigger={
           <button
+            type="button"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-surface-2 cursor-pointer"
             title="Sort every column"
+            aria-label={`Sort every column, now by ${SORT_OPTIONS.find((o) => o.key === (sortPref.all ?? "due"))?.label.toLowerCase()}`}
           >
             <ArrowUpDown className="h-4 w-4" />
             <span className="hidden sm:inline">{SORT_OPTIONS.find((o) => o.key === (sortPref.all ?? "due"))?.short}</span>
@@ -1236,6 +1244,8 @@ function SortOptions({
         <button
           key={o.key}
           type="button"
+          role="menuitemradio"
+          aria-checked={current === o.key}
           onClick={() => onPick(o.key)}
           className={cn("flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 cursor-pointer", current === o.key && "bg-surface-2")}
         >
@@ -1265,8 +1275,11 @@ function CheckRow({
 }) {
   return (
     <button
+      type="button"
+      role={radio ? "radio" : "checkbox"}
+      aria-checked={on}
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2 cursor-pointer"
+      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2 cursor-pointer max-md:py-2.5"
     >
       <span
         className={cn(
@@ -1390,6 +1403,7 @@ function Column({
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
               if (e.key === "Escape") {
+                e.preventDefault();
                 setNameDraft(col.name);
                 setRenaming(false);
               }
@@ -1476,10 +1490,14 @@ function Column({
 
         <Menu
           align="end"
+          kind="dialog"
+          label={`${col.name} options`}
           trigger={
             <button
-              className="grid h-6 w-6 place-items-center rounded-md text-fg-subtle opacity-100 transition-opacity hover:bg-surface-2 hover:text-fg md:opacity-0 md:group-hover/col:opacity-100 cursor-pointer"
-              aria-label="Column options"
+              type="button"
+              className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle opacity-100 transition-opacity hover:bg-surface-2 hover:text-fg md:opacity-0 md:group-hover/col:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
+              aria-label={`${col.name} options`}
+              title="Column options"
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -1503,6 +1521,8 @@ function Column({
                 {[0, 3, 5, 8].map((n) => (
                   <button
                     key={n}
+                    type="button"
+                    aria-pressed={(col.wipLimit ?? 0) === n}
                     onClick={() => {
                       close();
                       onSetWip(n === 0 ? null : n);
@@ -1543,14 +1563,20 @@ function Column({
               ))}
               <div className="my-1 h-px bg-border" />
               <MenuItem
-                onClick={() => index > 0 && (close(), onMove("left"))}
-                className={index === 0 ? "pointer-events-none opacity-40" : ""}
+                disabled={index === 0}
+                onClick={() => {
+                  close();
+                  onMove("left");
+                }}
               >
                 <ArrowLeft className="h-4 w-4" /> Move left
               </MenuItem>
               <MenuItem
-                onClick={() => index < total - 1 && (close(), onMove("right"))}
-                className={index === total - 1 ? "pointer-events-none opacity-40" : ""}
+                disabled={index === total - 1}
+                onClick={() => {
+                  close();
+                  onMove("right");
+                }}
               >
                 <ArrowRight className="h-4 w-4" /> Move right
               </MenuItem>
@@ -1820,7 +1846,7 @@ function SubStatesEditor({ value, onChange }: { value: string[]; onChange: (v: s
       {value.length > 0 && (
         <div className="mb-1.5 flex flex-wrap gap-1">
           {value.map((s) => (
-            <span key={s} className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs">
+            <span key={s} dir="auto" className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs">
               {s}
               <button
                 onClick={() => onChange(value.filter((x) => x !== s))}
@@ -1835,6 +1861,8 @@ function SubStatesEditor({ value, onChange }: { value: string[]; onChange: (v: s
       )}
       <div className="flex items-center gap-1">
         <input
+          dir="auto"
+          aria-label="New sub-state"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -1923,7 +1951,7 @@ function SortableTicket({
           )
         }
       />
-      <ContextMenu at={menuAt} onClose={closeMenu}>
+      <ContextMenu at={menuAt} onClose={closeMenu} label={ticket.title}>
         {(close) => (
           <>
             <MenuItem
@@ -1957,6 +1985,7 @@ function SortableTicket({
           className="ml-auto"
           trigger={
             <button
+              type="button"
               onPointerDown={stop}
               title="Move to…"
               aria-label="Move to another column"
@@ -2096,10 +2125,12 @@ function AddCard({
   return (
     <div
       className="rounded-xl border border-border bg-surface p-2 shadow-card"
-      // Save/close only when focus leaves the whole composer, so opening the
-      // assignee picker (rendered inside this container) doesn't submit.
+      // Save/close only when focus leaves the whole composer. The assignee
+      // picker belongs to it too, though its menu renders in a body portal.
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) submit(false);
+        const to = e.relatedTarget;
+        if (!e.currentTarget.contains(e.target) || e.currentTarget.contains(to) || to?.closest("[role=menu]")) return;
+        submit(false);
       }}
     >
       <textarea
@@ -2112,7 +2143,10 @@ function AddCard({
             e.preventDefault();
             submit(true); // save and keep adding for rapid capture
           }
-          if (e.key === "Escape") close();
+          if (e.key === "Escape") {
+            e.preventDefault();
+            close();
+          }
         }}
         rows={2}
         placeholder="What needs doing?  (Enter to add another)"
@@ -2125,7 +2159,7 @@ function AddCard({
             <button
               type="button"
               className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-2 cursor-pointer"
-              aria-label="Assign the new card"
+              aria-label={`Assign the new card, now ${assignee?.name ?? "unassigned"}`}
             >
               {assignee ? (
                 <>
@@ -2233,12 +2267,14 @@ function AddColumn({ onCreate }: { onCreate: (name: string) => void }) {
             submit();
           }
           if (e.key === "Escape") {
+            e.preventDefault();
             setValue("");
             setAdding(false);
           }
         }}
         onBlur={submit}
         placeholder="Column name"
+        aria-label="Column name"
         className="w-full rounded-xl border border-primary bg-surface px-3 py-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-primary/20"
       />
     </div>

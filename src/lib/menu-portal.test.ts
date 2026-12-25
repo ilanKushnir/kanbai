@@ -10,6 +10,7 @@ import test from "node:test";
  */
 const menu = readFileSync("src/components/ui/menu.tsx", "utf8");
 const modal = readFileSync("src/components/ui/modal.tsx", "utf8");
+const layer = readFileSync("src/components/ui/layer.ts", "utf8");
 const admin = readFileSync("src/components/admin/admin-dashboard.tsx", "utf8");
 
 test("menu content renders through a body portal with fixed positioning", () => {
@@ -35,9 +36,13 @@ test("menu layers above the modal so ticket-modal menus stay on top", () => {
 });
 
 test("menu closes on outside press, Escape, and scroll (fixed position would drift)", () => {
-  assert.match(menu, /contentRef\.current\?\.contains/);
-  assert.match(menu, /e\.key === "Escape"/);
-  assert.match(menu, /"scroll", onScroll, true/);
+  assert.match(menu, /useDismiss\(open, \[contentRef, anchorRef\], close\)/);
+  assert.match(menu, /"mousedown", onDown/);
+  assert.match(menu, /"scroll", onMove, true/);
+  // Escape, Tab and focus return come from the layer every overlay shares.
+  assert.match(menu, /useLayer\(contentRef/);
+  assert.match(modal, /useLayer\(panelRef/);
+  assert.match(layer, /e\.key === "Escape"/);
 });
 
 test("admin users card keeps its rounded clipping — the menu escapes via the portal", () => {

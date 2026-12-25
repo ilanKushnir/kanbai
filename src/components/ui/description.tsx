@@ -23,11 +23,14 @@ export function MarkdownEditor({
   value,
   onSave,
   onCancel,
+  onDraft,
   saving,
 }: {
   value: string;
   onSave: (markdown: string) => void;
   onCancel: () => void;
+  /** Every change, for an owner that saves unfinished text when it closes. */
+  onDraft?: (markdown: string) => void;
   saving?: boolean;
 }) {
   const [draft, setDraft] = React.useState(value);
@@ -40,6 +43,12 @@ export function MarkdownEditor({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.5)}px`;
   }, [draft]);
+
+  const report = React.useRef(onDraft);
+  React.useEffect(() => {
+    report.current = onDraft;
+  });
+  React.useEffect(() => report.current?.(draft), [draft]);
 
   React.useEffect(() => {
     const el = ref.current;

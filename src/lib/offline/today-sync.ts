@@ -39,6 +39,8 @@ export type TodayOp = OpBase &
     | { kind: "note.create"; note: TodayNote; body: Record<string, unknown> }
     | { kind: "note.patch"; id: string; body: Record<string, unknown>; optimistic: Partial<TodayNote> }
     | { kind: "note.delete"; id: string }
+    // Undo of a delete: the task comes back out of the trash as it was.
+    | { kind: "note.restore"; note: TodayNote }
     | { kind: "ticket.create"; ticket: TodayTicket; body: Record<string, unknown> }
     | { kind: "ticket.patch"; id: string; body: Record<string, unknown>; optimistic: Partial<TodayTicket> }
     | { kind: "ticket.move"; id: string; body: Record<string, unknown>; optimistic: Partial<TodayTicket> }
@@ -63,6 +65,8 @@ export function opRequest(op: TodayOp): { method: string; path: string; body?: R
       return { method: "PATCH", path: `/api/notes/${op.id}`, body: op.body };
     case "note.delete":
       return { method: "DELETE", path: `/api/notes/${op.id}` };
+    case "note.restore":
+      return { method: "POST", path: "/api/trash", body: { action: "restore", type: "note", id: op.note.id } };
     case "ticket.create":
       return { method: "POST", path: "/api/tickets", body: { ...op.body, id: op.ticket.id } };
     case "ticket.patch":
@@ -89,6 +93,7 @@ const upsert = <T extends { id: string }>(list: T[], item: T) =>
 export function applyOp(data: TodayData, op: TodayOp): TodayData {
   switch (op.kind) {
     case "note.create":
+    case "note.restore":
       return data.notes.some((n) => n.id === op.note.id) ? data : { ...data, notes: [...data.notes, op.note] };
     case "note.patch":
       return { ...data, notes: data.notes.map((n) => (n.id === op.id ? { ...n, ...op.optimistic } : n)) };
@@ -144,6 +149,7 @@ export function confirmOp(base: TodayData, op: TodayOp, response: unknown): Toda
       return { ...base, tickets: upsert(base.tickets, toTodayTicket(res.ticket, base.boards, prev)) };
     }
     case "note.delete":
+    case "note.restore":
     case "ticket.delete":
     case "dayplan.set":
       return applyOp(base, op);
@@ -161,7 +167,7 @@ export type SendOutcome = "ok" | "network" | "auth" | "rejected";
 export function classifyResponse(op: TodayOp, status: number): SendOutcome {
   if (status >= 200 && status < 300) return "ok";
   if (status === 401) return "auth";
-  if (status === 404 && (op.kind === "note.delete" || op.kind === "ticket.delete" || op.kind === "ticket.subtask.delete")) return "ok";
+  if (status === 404 && (op.kind === "note.delete" || op.kind === "note.restore" || op.kind === "ticket.delete" || op.kind === "ticket.subtask.delete")) return "ok";
   if (status === 408 || status === 425 || status === 429 || status >= 500) return "network";
   return "rejected";
 }

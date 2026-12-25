@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   Trash2,
   Flag,
@@ -39,6 +40,9 @@ type LabelLite = { id: string; name: string; color: string };
 type AgentLite = { id: string; name: string; color: string; kind: string };
 type MemberLite = { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null };
 
+/** Comments typed but not sent, by ticket: closing the ticket keeps them. */
+const commentDrafts = new Map<string, string>();
+
 export function TicketModal({
   ticket,
   columns,
@@ -65,12 +69,13 @@ export function TicketModal({
   onMoveToDone?: (opts: { completeSubtasks: boolean }) => Promise<SerializedTicket>;
   onDoneComplete?: (result: { ticket: SerializedTicket; previous: { columnId: string; subState: string | null } }) => void;
 }) {
+  const router = useRouter();
   const { toast } = useToast();
   const [t, setT] = React.useState(ticket);
   const [title, setTitle] = React.useState(ticket.title);
   const [desc, setDesc] = React.useState(ticket.description);
   const [editingDesc, setEditingDesc] = React.useState(false);
-  const [comment, setComment] = React.useState("");
+  const [comment, setComment] = React.useState(() => commentDrafts.get(ticket.id) ?? "");
   const [saving, setSaving] = React.useState(false);
   const [doneClosing, setDoneClosing] = React.useState(false);
   // Finishing with open subtasks asks first (Mark done, or picking a done column).
@@ -87,6 +92,10 @@ export function TicketModal({
     patch({ columnId: c.id, subState, ...(completeSubtasks ? { completeSubtasks } : {}) });
   }
   const doneCloseTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The description as typed so far, while its editor is open.
+  const descDraft = React.useRef<string | null>(null);
+  // The latest ticket, for a request that finishes after another one changed it.
+  const latest = React.useRef(ticket);
 
   React.useEffect(() => {
     return () => {
@@ -95,6 +104,7 @@ export function TicketModal({
   }, []);
 
   function apply(next: SerializedTicket) {
+    latest.current = next;
     setT(next);
     onUpdated(next);
   }
@@ -114,29 +124,54 @@ export function TicketModal({
     }
   }
 
+  function writeComment(text: string) {
+    setComment(text);
+    if (text.trim()) commentDrafts.set(t.id, text);
+    else commentDrafts.delete(t.id);
+  }
+
   async function addComment() {
     const body = comment.trim();
     if (!body) return;
-    setComment("");
+    writeComment("");
     try {
       const { comment: c } = await api<{ comment: SerializedTicket["comments"][number] }>(
         `/api/tickets/${t.id}/comments`,
         { body: { body } },
       );
-      const next = { ...t, comments: [...t.comments, c], commentCount: t.commentCount + 1 };
-      apply(next);
+      const now = latest.current;
+      apply({ ...now, comments: [...now.comments, c], commentCount: now.commentCount + 1 });
     } catch (e) {
+      writeComment(body); // nothing typed is lost
       toast({ title: "Couldn't comment", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }
   }
 
   async function remove() {
-    if (!confirm("Delete this ticket?")) return;
+    setSaving(true);
     try {
       await api(`/api/tickets/${t.id}`, { method: "DELETE" });
       onDeleted(t.id);
+      toast({
+        title: "Ticket deleted",
+        description: t.title.slice(0, 80),
+        actionLabel: "Undo",
+        duration: 8000,
+        onAction: () => void restore(),
+      });
     } catch (e) {
       toast({ title: "Couldn't delete", description: e instanceof Error ? e.message : undefined, variant: "error" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function restore() {
+    try {
+      await api("/api/trash", { body: { action: "restore", type: "ticket", id: t.id } });
+      router.refresh();
+    } catch (e) {
+      toast({ title: "Couldn't undo", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }
   }
 
@@ -169,10 +204,15 @@ export function TicketModal({
   }
 
   function handleClose() {
-    // Flush an in-progress title edit (saved on blur only) so Escape/backdrop
-    // close doesn't silently discard it.
+    // Save an unfinished title or description, so closing with Escape or a tap
+    // on the backdrop doesn't throw it away.
     const trimmed = title.trim();
-    if (trimmed && trimmed !== t.title) patch({ title: trimmed });
+    const draft = editingDesc ? descDraft.current?.trim() : undefined;
+    const unsaved = {
+      ...(trimmed && trimmed !== t.title ? { title: trimmed } : {}),
+      ...(draft !== undefined && draft !== t.description ? { description: draft } : {}),
+    };
+    if (Object.keys(unsaved).length) void patch(unsaved);
     onClose();
   }
 
@@ -204,7 +244,7 @@ export function TicketModal({
 
   return (
     <>
-    <Modal open onClose={handleClose} size="lg" hideClose className={cn(doneClosing && "kb-ticket-modal-done-close")}>
+    <Modal open onClose={handleClose} size="lg" hideClose label={t.title} className={cn(doneClosing && "kb-ticket-modal-done-close")}>
       {doneClosing && (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-[inherit] bg-surface/70 backdrop-blur-[1px] animate-fade-in">
           <div className="grid place-items-center gap-2 rounded-2xl border border-success/30 bg-success-soft px-5 py-4 text-success shadow-lg">
@@ -287,14 +327,14 @@ export function TicketModal({
           {saving && <span className="text-[0.6875rem] text-fg-subtle">Saving…</span>}
           <button
             onClick={remove}
-            className="grid h-8 w-8 place-items-center rounded-lg text-fg-subtle hover:bg-danger-soft hover:text-danger transition-colors cursor-pointer"
-            aria-label="Delete"
+            className="grid h-9 w-9 place-items-center rounded-lg text-fg-subtle hover:bg-danger-soft hover:text-danger transition-colors cursor-pointer"
+            aria-label="Delete ticket"
           >
             <Trash2 className="h-4 w-4" />
           </button>
           <button
             onClick={handleClose}
-            className="grid h-8 w-8 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors cursor-pointer"
+            className="grid h-9 w-9 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="h-4.5 w-4.5" />
@@ -311,6 +351,7 @@ export function TicketModal({
         rows={1}
         className="w-full resize-none bg-transparent text-xl font-semibold tracking-tight outline-none placeholder:text-fg-subtle"
         placeholder="Ticket title"
+        aria-label="Ticket title"
       />
 
       {t.sourceNoteId && (
@@ -355,6 +396,8 @@ export function TicketModal({
 
         {/* Due date */}
         <Menu
+          kind="dialog"
+          label="Due date"
           trigger={
             <button
               className={cn(
@@ -375,6 +418,7 @@ export function TicketModal({
               <div className="px-1.5 py-1.5">
                 <input
                   type="date"
+                  aria-label="Another date"
                   value={dueValue}
                   onChange={(e) => {
                     patch({ dueDate: e.target.value ? new Date(e.target.value + "T12:00:00").toISOString() : null });
@@ -492,6 +536,8 @@ export function TicketModal({
               return (
                 <button
                   key={l.id}
+                  type="button"
+                  aria-pressed={on}
                   onClick={() => toggleLabel(l.id)}
                   className={cn("transition-opacity cursor-pointer", on ? "opacity-100" : "opacity-45 hover:opacity-80")}
                 >
@@ -523,6 +569,9 @@ export function TicketModal({
           ) : (
             <MarkdownEditor
               value={desc}
+              onDraft={(md) => {
+                descDraft.current = md;
+              }}
               onSave={(md) => {
                 setEditingDesc(false);
                 if (md !== t.description) patch({ description: md });
@@ -584,7 +633,7 @@ export function TicketModal({
           <textarea
             dir="auto"
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={(e) => writeComment(e.target.value)}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
@@ -593,9 +642,10 @@ export function TicketModal({
             }}
             rows={1}
             placeholder="Write a comment…"
+            aria-label="Write a comment"
             className="min-h-9.5 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
-          <Button variant="primary" size="icon" onClick={addComment} disabled={!comment.trim()} aria-label="Send">
+          <Button variant="primary" size="icon" onClick={addComment} disabled={!comment.trim()} aria-label="Send comment">
             <CornerDownLeft className="h-4 w-4" />
           </Button>
         </div>
@@ -694,9 +744,12 @@ function SubtasksSection({
             className="group flex items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 transition-colors hover:border-border hover:bg-surface-2/40"
           >
             <button
+              type="button"
+              role="checkbox"
+              aria-checked={s.completed}
               onClick={() => toggle(s.id, !s.completed)}
               disabled={busy}
-              aria-label={s.completed ? "Mark incomplete" : "Mark complete"}
+              aria-label={s.title}
               className={cn(
                 "grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors cursor-pointer",
                 s.completed
@@ -716,7 +769,10 @@ function SubtasksSection({
                 onBlur={() => saveTitle(s.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") saveTitle(s.id);
-                  if (e.key === "Escape") setEditingId(null);
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditingId(null);
+                  }
                 }}
                 className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2 py-0.5 text-sm outline-none focus:border-primary"
               />
@@ -728,7 +784,7 @@ function SubtasksSection({
                   setEditTitle(s.title);
                 }}
                 className={cn(
-                  "min-w-0 flex-1 truncate text-left text-sm cursor-text",
+                  "min-w-0 flex-1 truncate text-start text-sm cursor-text",
                   s.completed ? "text-fg-subtle line-through" : "text-fg",
                 )}
               >
@@ -736,11 +792,11 @@ function SubtasksSection({
               </button>
             )}
 
-            <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+            <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <button
                 onClick={() => move(s.id, -1)}
                 disabled={busy || i === 0}
-                aria-label="Move up"
+                aria-label={`Move “${s.title}” up`}
                 className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-30 cursor-pointer"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -748,7 +804,7 @@ function SubtasksSection({
               <button
                 onClick={() => move(s.id, 1)}
                 disabled={busy || i === subtasks.length - 1}
-                aria-label="Move down"
+                aria-label={`Move “${s.title}” down`}
                 className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-30 cursor-pointer"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
@@ -756,7 +812,7 @@ function SubtasksSection({
               <button
                 onClick={() => remove(s.id)}
                 disabled={busy}
-                aria-label="Delete subtask"
+                aria-label={`Delete “${s.title}”`}
                 className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -778,6 +834,7 @@ function SubtasksSection({
             }
           }}
           placeholder="Add a subtask…"
+          aria-label="Add a subtask"
           className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm outline-none placeholder:text-fg-subtle focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
         <Button variant="secondary" size="icon" onClick={add} disabled={!newTitle.trim() || busy} aria-label="Add subtask">

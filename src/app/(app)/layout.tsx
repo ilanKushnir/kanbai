@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/app-shell";
 import { ToastProvider } from "@/components/ui/toast";
+import { ConfirmProvider } from "@/components/ui/confirm";
 import { db } from "@/lib/db";
 import { getContext } from "@/lib/auth";
 import { boardWhereForContext } from "@/lib/authz";
@@ -65,6 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
+      <ConfirmProvider>
       <AppShell
         boards={boards}
         syncScope={`${ctx.user.id}:${ctx.workspace.id}`}
@@ -90,6 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </AppShell>
       <WhatsNew seenVersion={whatsNewSeen} />
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

@@ -14,6 +14,7 @@ import {
   BookOpen,
   UserRound,
   Link2,
+  MoreHorizontal,
   PlugZap,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
@@ -25,12 +26,14 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
+import { useMounted } from "@/components/ui/layer";
+import { useServerState } from "@/components/use-server-state";
+import { useConfirm } from "@/components/ui/confirm";
 import { AGENT_KINDS, AGENT_META, ALL_SCOPES } from "@/lib/constants";
 import { buildConnectBrief } from "@/lib/agent-connect";
 import { agentConnection } from "@/lib/agent-status";
 import { timeAgo, cn } from "@/lib/utils";
 import type { AgentFull } from "@/lib/types";
-import Image from "next/image";
 import { ThemedArt } from "@/components/ui/themed-art";
 import { ActivityList } from "@/components/activity/activity-list";
 import type { ActivityItem } from "@/lib/services/activity-feed";
@@ -66,20 +69,19 @@ export function AgentsView({
   activity?: ActivityItem[];
 }) {
   const router = useRouter();
-  const [agents, setAgents] = React.useState(initial);
+  const [agents, setAgents] = useServerState(initial);
   const [creating, setCreating] = React.useState(false);
   const [revealKey, setRevealKey] = React.useState<{ name: string; key: string } | null>(null);
   const [connecting, setConnecting] = React.useState<ConnectState | null>(null);
   // null until mounted → SSR and first client render agree (no hydration mismatch)
-  const [now, setNow] = React.useState<number | null>(null);
+  const [clock, setClock] = React.useState(() => Date.now());
+  const now = useMounted() ? clock : null;
 
-  React.useEffect(() => setAgents(initial), [initial]);
-
-  // Keep connection state live: tick the clock and re-poll lastSeenAt periodically.
+  // Keep connection state live: tick the clock and re-poll lastSeenAt while someone is looking.
   React.useEffect(() => {
-    setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
     const poll = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      setClock(Date.now());
       try {
         const { agents: fresh } = await api<{ agents: { id: string; status: string; lastSeenAt: string | null }[] }>(
           "/api/agents",
@@ -90,16 +92,12 @@ export function AgentsView({
             return f ? { ...a, status: f.status, lastSeenAt: f.lastSeenAt } : a;
           }),
         );
-        setNow(Date.now());
       } catch {
         /* ignore transient poll errors */
       }
     }, 30_000);
-    return () => {
-      clearInterval(tick);
-      clearInterval(poll);
-    };
-  }, []);
+    return () => clearInterval(poll);
+  }, [setAgents]);
 
   function update(a: AgentFull) {
     setAgents((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...a } : x)));
@@ -125,13 +123,13 @@ export function AgentsView({
 
       {/* How it works — three steps, no webhooks */}
       <div className="mb-5 grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-3">
-        <Step n={1} icon={Plus} title="Create">
+        <Step icon={Plus} title="Create">
           Name it and pick its type.
         </Step>
-        <Step n={2} icon={BookOpen} title="Paste the brief">
+        <Step icon={BookOpen} title="Paste the brief">
           One message to your agent. It holds a one-time code, not a key — safe in any chat.
         </Step>
-        <Step n={3} icon={PlugZap} title="It connects itself">
+        <Step icon={PlugZap} title="It connects itself">
           It trades the code for its key, installs the KanbAi skill and checks in. You’ll see it here.
         </Step>
       </div>
@@ -154,7 +152,6 @@ export function AgentsView({
               key={a.id}
               agent={a}
               members={members}
-              appUrl={appUrl}
               now={now}
               onUpdate={update}
               onRevealKey={(key) => setRevealKey({ name: a.name, key })}
@@ -218,12 +215,10 @@ export function AgentsView({
 }
 
 function Step({
-  n,
   icon: Icon,
   title,
   children,
 }: {
-  n: number;
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   children: React.ReactNode;
@@ -244,7 +239,6 @@ function Step({
 function AgentCard({
   agent,
   members,
-  appUrl,
   now,
   onUpdate,
   onRevealKey,
@@ -253,7 +247,6 @@ function AgentCard({
 }: {
   agent: AgentFull;
   members: WorkspaceMemberLite[];
-  appUrl: string;
   now: number | null;
   onUpdate: (a: AgentFull) => void;
   onRevealKey: (key: string) => void;
@@ -262,6 +255,7 @@ function AgentCard({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [busy, setBusy] = React.useState<string | null>(null);
   const meta = AGENT_META[agent.kind as keyof typeof AGENT_META] ?? AGENT_META.custom;
 
@@ -282,13 +276,20 @@ function AgentCard({
   }
 
   async function rotateKey() {
-    if (!confirm("Rotate the API key? The old key stops working immediately.")) return;
+    const yes = await confirm({
+      title: `New API key for ${agent.name}?`,
+      body: "The current key stops working right away. The agent is cut off until it has the new one.",
+      action: "Replace key",
+    });
+    if (!yes) return;
     setBusy("rotate");
     try {
       const { apiKey } = await api<{ apiKey: string }>(`/api/agents/${agent.id}/rotate-key`, { method: "POST" });
       onRevealKey(apiKey);
       toast({ title: "New API key generated", description: "The old key no longer works.", variant: "success" });
       router.refresh();
+    } catch (e) {
+      toast({ title: "Couldn't replace the key", description: e instanceof Error ? e.message : undefined, variant: "error" });
     } finally {
       setBusy(null);
     }
@@ -310,9 +311,18 @@ function AgentCard({
   }
 
   async function remove() {
-    if (!confirm(`Delete agent "${agent.name}"? This revokes its API key.`)) return;
-    await api(`/api/agents/${agent.id}`, { method: "DELETE" });
-    onDeleted();
+    const yes = await confirm({
+      title: `Delete ${agent.name}?`,
+      body: "Its API key stops working right away. Tickets it created or worked on stay.",
+      action: "Delete agent",
+    });
+    if (!yes) return;
+    try {
+      await api(`/api/agents/${agent.id}`, { method: "DELETE" });
+      onDeleted();
+    } catch (e) {
+      toast({ title: "Couldn't delete the agent", description: e instanceof Error ? e.message : undefined, variant: "error" });
+    }
   }
 
   async function toggleScope(scope: string) {
@@ -351,8 +361,12 @@ function AgentCard({
         <Menu
           align="end"
           trigger={
-            <button className="grid h-8 w-8 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer">
-              ⋯
+            <button
+              type="button"
+              aria-label={`Options for ${agent.name}`}
+              className="grid h-9 w-9 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer"
+            >
+              <MoreHorizontal className="h-4 w-4" />
             </button>
           }
         >

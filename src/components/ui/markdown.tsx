@@ -15,6 +15,19 @@ export function toggleTask(raw: string, index: number): string {
   });
 }
 
+type HastNode = { tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+/** Number the checkboxes in document order, so a tick maps back to its line in the raw text. */
+function numberCheckboxes() {
+  return (tree: HastNode) => {
+    let i = 0;
+    const walk = (n: HastNode) => {
+      if (n.tagName === "input" && n.properties?.type === "checkbox") n.properties["data-index"] = i++;
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
 export function Markdown({
   content,
   className,
@@ -24,24 +37,22 @@ export function Markdown({
   className?: string;
   onToggleCheckbox?: (index: number) => void;
 }) {
-  // Index checkboxes in document order so toggles map back to the raw text.
-  const counter = React.useRef(-1);
-  counter.current = -1;
-
   return (
     // dir="auto": a note that starts in Hebrew/Arabic renders right-to-left,
     // even when it mixes in English words. LTR content is unaffected.
     <div dir="auto" className={cn("md", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[numberCheckboxes]}
         components={{
           input: (props) => {
             if (props.type === "checkbox") {
-              const idx = ++counter.current;
+              const idx = Number((props as Record<string, unknown>)["data-index"]);
               return (
                 <input
                   type="checkbox"
                   className="md-check"
+                  aria-label="Checklist item"
                   checked={!!props.checked}
                   disabled={!onToggleCheckbox}
                   onClick={(e) => e.stopPropagation()}
@@ -49,7 +60,6 @@ export function Markdown({
                 />
               );
             }
-            // eslint-disable-next-line jsx-a11y/no-redundant-roles
             return <input {...props} />;
           },
           a: (props) => <a {...props} target="_blank" rel="noreferrer noopener" />,

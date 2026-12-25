@@ -17,9 +17,9 @@ const EMPTY: SearchResults = { boards: [], tickets: [], notes: [] };
 
 export function SearchPage() {
   const [query, setQuery] = React.useState("");
-  const [results, setResults] = React.useState<SearchResults>(EMPTY);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  // The last answer and the query it belongs to: older results stay up while
+  // the next ones load.
+  const [answer, setAnswer] = React.useState<{ q: string; results: SearchResults | null } | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -27,41 +27,36 @@ export function SearchPage() {
     return () => clearTimeout(t);
   }, []);
 
+  const q = query.trim();
   React.useEffect(() => {
-    const q = query.trim();
-    setError(null);
-    if (!q) {
-      setResults(EMPTY);
-      setLoading(false);
-      return;
-    }
+    if (!q) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
-      setLoading(true);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
-        if (!res.ok) throw new Error("Search failed");
-        setResults(await res.json());
-      } catch (e) {
-        if ((e as Error).name !== "AbortError") setError("Couldn't search. Try again.");
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        if (!res.ok) throw new Error();
+        const results: SearchResults = await res.json();
+        setAnswer({ q, results });
+      } catch {
+        if (!ctrl.signal.aborted) setAnswer({ q, results: null });
       }
     }, 160);
     return () => {
       ctrl.abort();
       clearTimeout(t);
     };
-  }, [query]);
+  }, [q]);
 
+  const loading = q !== "" && answer?.q !== q;
+  const failed = !loading && q !== "" && !answer?.results;
+  const results = (q && answer?.results) || EMPTY;
   const total = results.boards.length + results.tickets.length + results.notes.length;
-  const hasQuery = query.trim().length > 0;
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-5 md:px-6 md:py-8">
       <header className="mb-4">
         <h1 className="font-display text-[2rem] font-medium leading-tight">Search</h1>
-        <p className="mt-1 text-sm text-fg-muted">Find boards, tickets, and notes across your workspace.</p>
+        <p className="mt-1 text-sm text-fg-muted">Boards, tickets and notes in this workspace.</p>
       </header>
 
       <div className="sticky top-2 z-10 rounded-2xl border border-border bg-surface/95 p-2 shadow-card backdrop-blur md:top-4">
@@ -69,6 +64,8 @@ export function SearchPage() {
           <Search className="h-5 w-5 shrink-0 text-fg-subtle" />
           <input
             ref={inputRef}
+            dir="auto"
+            aria-label="Search boards, tickets and notes"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search boards, tickets, notes…"
@@ -81,18 +78,17 @@ export function SearchPage() {
       </div>
 
       <div className="mt-5 space-y-5 pb-6">
-        {!hasQuery ? (
+        {!q ? (
           <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-surface/50 px-4 py-6 text-center">
             <div className="relative h-36 w-36 overflow-hidden rounded-2xl">
               <ThemedArt name="empty-search" sizes="144px" className="object-cover" />
             </div>
             <p className="mt-3 text-sm font-medium text-fg">Start typing to search everything.</p>
-            <p className="mt-1 text-xs text-fg-subtle">Boards, tickets and notes, across the workspace.</p>
           </div>
-        ) : error ? (
-          <p className="rounded-xl border border-danger/25 bg-danger-soft/40 px-3 py-2 text-sm text-danger">{error}</p>
+        ) : failed ? (
+          <p role="alert" className="rounded-xl border border-danger/25 bg-danger-soft/40 px-3 py-2 text-sm text-danger">{"Search isn't answering. Check your connection and try again."}</p>
         ) : total === 0 && !loading ? (
-          <p className="rounded-xl border border-border bg-surface px-3 py-6 text-center text-sm text-fg-subtle">No results for “{query.trim()}”.</p>
+          <p className="rounded-xl border border-border bg-surface px-3 py-6 text-center text-sm text-fg-subtle"><span role="status">Nothing matches “{q}”.</span></p>
         ) : (
           <>
             <ResultSection title="Boards" icon={Columns3} count={results.boards.length}>
@@ -115,7 +111,7 @@ export function SearchPage() {
 
             <ResultSection title="Notes" icon={NotebookPen} count={results.notes.length}>
               {results.notes.map((n) => (
-                <ResultLink key={n.id} href={`/notes?focus=${n.id}`} icon={<Hash className="h-4 w-4 text-fg-subtle" />} title={n.body} subtitle={`Note · ${n.status}`} />
+                <ResultLink key={n.id} href={`/today?focus=${n.id}`} icon={<Hash className="h-4 w-4 text-fg-subtle" />} title={n.body} subtitle={`Note · ${n.status}`} />
               ))}
             </ResultSection>
           </>

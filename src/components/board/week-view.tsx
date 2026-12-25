@@ -85,8 +85,7 @@ export function WeekView({
   const settleTimerRef = React.useRef<number | null>(null);
   const pendingTodayFocusRef = React.useRef(false);
   // Tickets deleted locally but possibly still present in a stale server board:
-  // confirm() blurs the window, so the refocus revalidation can race the DELETE
-  // and deliver a board that still carries the just-deleted ticket. Tombstoned
+  // a refresh on refocus can race the DELETE and deliver a board that still carries the just-deleted ticket. Tombstoned
   // ids stay hidden until the server board no longer contains them.
   const [removedIds, setRemovedIds] = React.useState<ReadonlySet<string>>(new Set());
 
@@ -236,7 +235,7 @@ export function WeekView({
     function onKey(e: KeyboardEvent) {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const ae = document.activeElement as HTMLElement | null;
-      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return;
+      if (e.defaultPrevented || ae?.matches("input, textarea, select, [contenteditable=true]")) return;
       if (document.querySelector("[role=dialog], [role=menu]")) return;
       e.preventDefault();
       shiftWeek(e.key === "ArrowLeft" ? -1 : 1);

@@ -33,16 +33,18 @@ function browserLang(language: string) {
   return language === "he" ? "he-IL" : language;
 }
 
+function canDictate() {
+  const w = window as unknown as SpeechWindow;
+  const media = !!(navigator.mediaDevices && typeof MediaRecorder !== "undefined" && recordingMimeType());
+  return media || !!(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
+const never = () => () => {};
+
 /** Foreground dictation: preferred path is server-side Whisper; Web Speech is fallback. */
 export function useDictation(onText: (text: string) => void, language = "auto") {
   const [listening, setListening] = React.useState(false);
-  // Decided after mount so SSR markup (no mic) matches the first client render.
-  const [supported, setSupported] = React.useState(false);
-  React.useEffect(() => {
-    const w = window as unknown as SpeechWindow;
-    const mediaSupported = !!(navigator.mediaDevices && typeof MediaRecorder !== "undefined" && recordingMimeType());
-    setSupported(mediaSupported || !!(w.SpeechRecognition || w.webkitSpeechRecognition));
-  }, []);
+  // No mic in the server markup; decided once mounted.
+  const supported = React.useSyncExternalStore(never, canDictate, () => false);
   const [status, setStatus] = React.useState("");
   const [progress, setProgress] = React.useState(0);
   const [serverConfigured, setServerConfigured] = React.useState(false);

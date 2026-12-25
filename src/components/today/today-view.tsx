@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuItem } from "@/components/ui/menu";
+import { useMounted } from "@/components/ui/layer";
 import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { useDictation } from "@/components/notes/use-dictation";
@@ -119,8 +120,10 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
   const { toast } = useToast();
   const [open, setOpen] = React.useState<Record<SectionKey, boolean>>(SECTION_DEFAULT_OPEN);
   const [othersOpen, setOthersOpen] = React.useState(false);
-  const [now, setNow] = React.useState(() => new Date(initialNow));
-  React.useEffect(() => setNow(new Date()), []);
+  // The server's clock until mounted, so both renders agree; then this device's.
+  const [clock, setNow] = React.useState(() => new Date());
+  const serverNow = React.useMemo(() => new Date(initialNow), [initialNow]);
+  const now = useMounted() ? clock : serverNow;
 
   // Offline-first: the list is the synced store (last server state + queued
   // edits, persisted on this device). The server render seeds it; a render
@@ -314,7 +317,12 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
   // Only plain tasks are deleted from a row; a ticket is deleted from inside it.
   function remove(n: TodayNote) {
     sync.enqueue({ kind: "note.delete", id: n.id });
-    toast({ title: "Deleted", description: "Restorable from Settings → Recently deleted for 30 days." });
+    toast({
+      title: "Deleted",
+      description: n.body.split("\n")[0].slice(0, 80),
+      actionLabel: "Undo",
+      onAction: () => sync.enqueue({ kind: "note.restore", note: n }),
+    });
   }
 
   async function moveNoteToBoard(n: TodayNote, board: TodayBoard) {
@@ -401,25 +409,28 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
     });
   }
 
-  // Deep link: scroll + highlight a row (opening the others shelf first when it's there).
-  const linkedToOthers = !!focusId && model.others.items.some((it) => it.id === focusId);
-  const shelfReady = linkedToOthers && othersOpen;
+  // Deep link: open whatever holds the row (a closed section, the others
+  // shelf), then scroll to it and flash it.
+  const linkedHome: SectionKey | "others" | undefined = !focusId
+    ? undefined
+    : model.others.items.some((it) => it.id === focusId)
+      ? "others"
+      : model.sections.find((s) => s.items.some((it) => it.id === focusId))?.key;
   const [seenLink, setSeenLink] = React.useState<string | null>(null);
-  if (linkedToOthers && seenLink !== focusId) {
+  if (focusId && linkedHome && seenLink !== focusId) {
     setSeenLink(focusId);
-    setOthersOpen(true);
+    if (linkedHome === "others") setOthersOpen(true);
+    else setOpen((o) => ({ ...o, [linkedHome]: true }));
   }
   React.useEffect(() => {
-    if (!focusId) return;
+    if (!focusId || seenLink !== focusId) return;
     const el = document.getElementById(`task-${focusId}`);
     if (!el) return;
-    setOpen((o) => ({ ...o, later: true, done: true }));
     el.scrollIntoView({ block: "center" });
     el.classList.add("kb-today-flash");
     const t = setTimeout(() => el.classList.remove("kb-today-flash"), 1200);
     return () => clearTimeout(t);
-    // Re-runs once the shelf has opened, so a row inside it can be found.
-  }, [focusId, shelfReady]);
+  }, [focusId, seenLink]);
 
   const visibleSections = model.sections.filter((s) => s.items.length > 0 || s.key === "today");
   const { focus } = useFocus();
@@ -633,9 +644,9 @@ function QuickAdd({
       </div>
       <div className="flex flex-wrap items-center gap-1.5 pl-8 pb-1">
         <DayPicker value={effectiveDay} todayYmd={todayYmd} onChange={setDayOverride}>
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[0.75rem] font-medium text-fg-muted hover:text-fg cursor-pointer">
+          <button type="button" className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-1 text-[0.75rem] font-medium text-fg-muted hover:text-fg cursor-pointer">
             <CalendarDays className="h-3 w-3" /> {dayChipLabel} <ChevronDown className="h-3 w-3" />
-          </span>
+          </button>
         </DayPicker>
         {parsed?.priority && (
           <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-medium" style={{ color: priorityMeta(parsed.priority).color, backgroundColor: "var(--color-surface-2)" }}>
@@ -679,7 +690,8 @@ export function DayPicker({
   value: string | null;
   todayYmd: string;
   onChange: (day: string | null) => void;
-  children: React.ReactNode;
+  /** The button that opens it. */
+  children: React.ReactElement;
   align?: "start" | "end";
 }) {
   const today = parseYmd(todayYmd);
@@ -695,7 +707,7 @@ export function DayPicker({
   options.push({ label: "No day (Inbox)", day: null });
 
   return (
-    <Menu trigger={children} align={align} contentClassName="w-56">
+    <Menu trigger={children} align={align} kind="dialog" label="Choose a day" contentClassName="w-56">
       {(close) => (
         <>
           {options.map((o) => (
@@ -715,6 +727,7 @@ export function DayPicker({
           <div className="mt-1 border-t border-border px-2 pt-2 pb-1">
             <input
               type="date"
+              aria-label="Another date"
               className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-fg"
               value={value ?? ""}
               onChange={(e) => {
@@ -872,6 +885,10 @@ const justCompleted = new Set<string>();
 const COMPLETE_HOLD_MS = 480;
 const COMPLETE_FOLD_MS = 280;
 
+/** A row's icon buttons: compact with a mouse, finger-sized on touch. */
+const ROW_ACTION =
+  "grid h-8 w-8 place-items-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-fg cursor-pointer aria-expanded:bg-surface-3 aria-expanded:text-fg max-md:h-10 max-md:w-9";
+
 function Row({
   item,
   todayYmd,
@@ -911,6 +928,7 @@ function Row({
   meId?: string | null;
   confirmComplete: (title: string, subtasks: SubtaskItem[] | undefined) => Promise<CompleteChoice>;
 }) {
+  const router = useRouter();
   const [editing, setEditing] = React.useState(false);
   const subtasks = (item.kind === "note" ? item.note.subtasks : item.ticket.subtasks) ?? [];
   const [expanded, setExpanded] = React.useState(false);
@@ -978,6 +996,7 @@ function Row({
           (e.target as HTMLTextAreaElement).blur();
         }
         if (e.key === "Escape") {
+          e.preventDefault();
           setDraft(item.title);
           setEditing(false);
         }
@@ -1024,7 +1043,9 @@ function Row({
       <button
         type="button"
         onClick={check}
-        aria-label={item.done ? "Mark not done" : "Mark done"}
+        role="checkbox"
+        aria-checked={item.done || phase !== "idle"}
+        aria-label={`Done: ${firstLine}`}
         data-checked={item.done || phase !== "idle"}
         data-no-drag
         className="kb-check mt-1 cursor-pointer disabled:opacity-40"
@@ -1045,9 +1066,9 @@ function Row({
           {!quiet && ticket && !ticket.isDone && ticket.columnName && <span className="text-fg-subtle/80">{ticket.columnName}</span>}
           {!quiet && canAssign && ownership === "open" && (
             <AssignMenu ticket={ticket!} people={board?.people} meId={meId!} onAssign={(ids) => onAssign!(item, ids)}>
-              <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-border-strong px-1.5 py-px text-fg-subtle hover:border-fg-subtle hover:text-fg cursor-pointer" title="Take it, or hand it to someone">
+              <button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-border-strong px-1.5 py-px text-fg-subtle hover:border-fg-subtle hover:text-fg cursor-pointer" title="Take it, or hand it to someone">
                 <UserRound className="h-3 w-3" /> {ticket!.assignees?.[0]?.name ?? "Unassigned"}
-              </span>
+              </button>
             </AssignMenu>
           )}
           {subtasks.length > 0 && <SubtaskToggle items={subtasks} open={expanded} onClick={() => setExpanded((v) => !v)} />}
@@ -1087,17 +1108,17 @@ function Row({
 
       <div data-no-drag className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
         <DayPicker value={item.day} todayYmd={todayYmd} onChange={(d) => onReschedule(item, d)} align="end">
-          <span className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-fg cursor-pointer" aria-label="Schedule">
+          <button type="button" className={ROW_ACTION} aria-label={`Schedule “${firstLine}”`} title="Schedule">
             <CalendarDays className="h-4 w-4" />
-          </span>
+          </button>
         </DayPicker>
         {(!quiet || note) && <Menu
           align="end"
           contentClassName="w-52"
           trigger={
-            <span className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-fg cursor-pointer" aria-label="More">
+            <button type="button" className={ROW_ACTION} aria-label={`More for “${firstLine}”`} title="More">
               <MoreHorizontal className="h-4 w-4" />
-            </span>
+            </button>
           }
         >
           {(close) => (
@@ -1134,6 +1155,8 @@ function Row({
                         <button
                           key={p ?? "anytime"}
                           type="button"
+                          role="menuitemradio"
+                          aria-checked={(item.part ?? null) === p}
                           onClick={() => {
                             onPart(p);
                             close();
@@ -1154,10 +1177,13 @@ function Row({
               {!quiet && (
                 <>
                   {ticket && (
-                    <MenuItem onClick={close}>
-                      <Link href={`/boards/${ticket.board.slug}?ticket=${ticket.id}`} className="flex flex-1 items-center gap-2">
-                        <ArrowUpRight className="h-4 w-4 text-fg-subtle" /> Open on board
-                      </Link>
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        router.push(`/boards/${ticket.board.slug}?ticket=${ticket.id}`);
+                      }}
+                    >
+                      <ArrowUpRight className="h-4 w-4 text-fg-subtle" /> Open on board
                     </MenuItem>
                   )}
                   {canAssign && ownership !== "mine" && (
@@ -1184,13 +1210,16 @@ function Row({
                       <button
                         key={p}
                         type="button"
+                        role="menuitemradio"
+                        aria-checked={item.priority === p}
+                        aria-label={PRIORITY_META[p].label}
                         title={PRIORITY_META[p].label}
                         onClick={() => {
                           onPriority(item, p);
                           close();
                         }}
                         className={cn(
-                          "grid h-7 w-7 place-items-center rounded-md hover:bg-surface-2 cursor-pointer",
+                          "grid h-9 flex-1 place-items-center rounded-md hover:bg-surface-2 cursor-pointer",
                           item.priority === p && "bg-surface-2 ring-1 ring-border-strong",
                         )}
                       >
@@ -1299,7 +1328,7 @@ function AssignMenu({
   align = "start",
   ...props
 }: {
-  children: React.ReactNode;
+  children: React.ReactElement;
   align?: "start" | "end";
   ticket: TodayTicket;
   people: Person[] | undefined;

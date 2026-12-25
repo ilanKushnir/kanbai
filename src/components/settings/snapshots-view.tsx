@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
+import { useServerState } from "@/components/use-server-state";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
 import { timeAgo } from "@/lib/utils";
@@ -31,11 +32,9 @@ const KIND_META: Record<string, { label: string; tone: string; icon: React.Compo
 export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [snapshots, setSnapshots] = React.useState(initial);
+  const [snapshots, setSnapshots] = useServerState(initial);
   const [busy, setBusy] = React.useState(false);
   const [restoring, setRestoring] = React.useState<Snap | null>(null);
-
-  React.useEffect(() => setSnapshots(initial), [initial]);
 
   async function takeSnapshot() {
     setBusy(true);

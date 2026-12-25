@@ -243,13 +243,15 @@ export function NotificationBell({ className }: { className?: string }) {
     // "start" is the alignment the menu keeps inside the viewport: right of the
     // bell in the sidebar, pulled back on screen under the phone's top bar.
     <Menu
+      kind="dialog"
+      label="Notifications"
       className={className}
       contentClassName="w-[min(22rem,calc(100vw-1rem))] p-1.5"
       trigger={
         <button
           type="button"
           aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
-          className="relative grid h-8 w-8 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer"
+          className="relative grid h-9 w-9 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer"
         >
           <Bell className="h-4.5 w-4.5" />
           {unread > 0 && (
