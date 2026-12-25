@@ -145,10 +145,20 @@ test("an op the app keeps failing on is given up, so the edits behind it get thr
   sync.enqueue({ kind: "note.patch", id: "bad", body: { priority: "low" }, optimistic: { priority: "low" } });
   sync.enqueue({ kind: "note.patch", id: "n2", body: { priority: "high" }, optimistic: { priority: "high" } });
   await settle();
-  assert.equal(sync.getSnapshot().status.pending, 2, "the first failures only wait");
-  for (let i = 0; i < 6; i++) {
-    sync.retryNow();
-    await settle();
+  const failALot = async () => {
+    for (let i = 0; i < 6; i++) {
+      sync.retryNow();
+      await settle();
+    }
+  };
+  await failALot();
+  assert.equal(sync.getSnapshot().status.pending, 2, "a few bad minutes lose nothing");
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31 * 60_000;
+  try {
+    await failALot();
+  } finally {
+    Date.now = realNow;
   }
   off();
   assert.equal(sync.getSnapshot().status.pending, 0);

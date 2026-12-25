@@ -25,11 +25,12 @@ const PROBE_TIMEOUT_MS = 6_000;
 /** Confirmed ops stay replayed this long, covering refreshes that raced them. */
 const SETTLE_MS = 15_000;
 /**
- * The app itself answered 500 (not a gateway in front of it): the server is up
- * and this one op fails. Retry a while, then give it up so the edits queued
- * behind it still get through.
+ * A JSON 500 is the app itself failing. It may be down for a while, or trip on
+ * this one op every time. Keep trying for half an hour, over reloads too, then
+ * give the op up so the edits queued behind it still get through.
  */
 const MAX_SERVER_ERRORS = 6;
+const GIVE_UP_MS = 30 * 60_000;
 
 type Persisted = { scope: string; base: TodayData | null; baseAt: number; ops: TodayOp[] };
 
@@ -312,7 +313,11 @@ async function flush() {
           if (res.status === 500 && (body as { error?: unknown }).error) {
             const n = (serverErrors.get(op.opId) ?? 0) + 1;
             serverErrors.set(op.opId, n);
-            if (n >= MAX_SERVER_ERRORS) outcome = "rejected";
+            if (!op.failingSince) {
+              op.failingSince = Date.now();
+              persist();
+            }
+            if (n >= MAX_SERVER_ERRORS && Date.now() - op.failingSince >= GIVE_UP_MS) outcome = "rejected";
           }
         } catch {
           // A 2xx that isn't our JSON is a proxy page, not the app: retry later.

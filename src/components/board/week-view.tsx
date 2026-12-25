@@ -422,6 +422,7 @@ export function WeekView({
 
       {selectedTicket && (
         <TicketModal
+          key={selectedTicket.id}
           ticket={selectedTicket}
           columns={board.columns}
           labels={board.labels}

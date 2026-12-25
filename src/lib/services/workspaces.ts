@@ -12,7 +12,6 @@ export async function uniqueWorkspaceSlug(base: string): Promise<string> {
   return slug;
 }
 
-/** Create a new workspace owned by the user (with an owner membership). */
 /** Take someone out of a workspace: their grants go, and so does any open invite that would let them straight back in. */
 export async function removeMember(workspaceId: string, userId: string) {
   const { email } = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
@@ -23,8 +22,9 @@ export async function removeMember(workspaceId: string, userId: string) {
   ]);
 }
 
-export async function createWorkspaceForUser(userId: string, name: string) {
-  const slug = await uniqueWorkspaceSlug(name);
+/** Create a new workspace owned by the user (with an owner membership). */
+export async function createWorkspaceForUser(userId: string, name: string, fixedSlug?: string) {
+  const slug = fixedSlug ?? (await uniqueWorkspaceSlug(name));
   return db.workspace.create({
     data: {
       name,

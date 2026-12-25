@@ -61,8 +61,14 @@ const buildContext = cache(async (user: User): Promise<Context> => {
   let memberships = await listMemberships();
   if (memberships.length === 0) {
     // Removed from their last one, or it was deleted: start afresh instead of locking them out.
-    await createWorkspaceForUser(user.id, `${user.name}'s Workspace`);
+    // One slug per person, so two requests at once can't both make one.
+    const name = `${user.name}'s Workspace`;
+    await createWorkspaceForUser(user.id, name, `home-${user.id}`).catch(() => {});
     memberships = await listMemberships();
+    if (memberships.length === 0) {
+      await createWorkspaceForUser(user.id, name);
+      memberships = await listMemberships();
+    }
   }
 
   const jar = await cookies();

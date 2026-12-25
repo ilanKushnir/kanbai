@@ -28,7 +28,10 @@ function useDismiss(open: boolean, inside: React.RefObject<HTMLElement | null>[]
     const within = (e: Event, refs: React.RefObject<HTMLElement | null>[]) =>
       e.target instanceof Node && refs.some((r) => r.current?.contains(e.target as Node));
     const onDown = (e: MouseEvent) => {
-      if (!within(e, latest.current.inside)) latest.current.close();
+      if (within(e, latest.current.inside)) return;
+      // Leave the field first: closing removes it before its blur could save.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      latest.current.close();
     };
     // Capture catches nested scroll containers; the panel's own scroll is fine.
     const onMove = (e: Event) => {

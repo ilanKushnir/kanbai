@@ -100,3 +100,16 @@ test("a board deleted since the snapshot comes back, private and with a free add
   assert.match(back.slug, /^trip-r/);
   assert.deepEqual(await live(board.id), ["Book hotel"]);
 });
+
+test("a snapshot from before columns had stages puts them back without one", async () => {
+  const board = await createBoard(ws, { name: "Old" }, me());
+  const snap = await createSnapshot(ws, { reason: "test" });
+  const row = await db.snapshot.findUniqueOrThrow({ where: { id: snap.id } });
+  const older = JSON.stringify(JSON.parse(row.payload), (k, v) => (k === "stage" || k === "subStates" ? undefined : v));
+  await db.snapshot.update({ where: { id: snap.id }, data: { payload: older } });
+  const column = await db.column.findFirstOrThrow({ where: { boardId: board.id } });
+  await db.column.update({ where: { id: column.id }, data: { stage: "done", subStates: '["Waiting"]' } });
+  await restoreSnapshot(snap.id, ws);
+  const back = await db.column.findUniqueOrThrow({ where: { id: column.id } });
+  assert.deepEqual([back.stage, back.subStates], [null, null]);
+});

@@ -33,7 +33,8 @@ export type TodayData = {
   plans?: DayPlans;
 };
 
-type OpBase = { opId: string; at: string };
+/** `failingSince`: when the app first answered this op with a server error (ms). */
+type OpBase = { opId: string; at: string; failingSince?: number };
 export type TodayOp = OpBase &
   (
     | { kind: "note.create"; note: TodayNote; body: Record<string, unknown> }

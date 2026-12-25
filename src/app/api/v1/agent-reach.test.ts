@@ -110,10 +110,12 @@ test("adding someone who is already a member never changes the owner or demotes 
   const role = async (userId: string) => (await db.workspaceMember.findFirstOrThrow({ where: { workspaceId: ws, userId } })).role;
   await db.workspaceMember.updateMany({ where: { userId: guest }, data: { role: "admin" } });
   await ADD_MEMBER(req(WIDE_KEY, "POST", { email: "boss@reach.test", role: "member" }));
-  await ADD_MEMBER(req(WIDE_KEY, "POST", { email: "guest@reach.test" }));
-  assert.deepEqual([await role(boss), await role(guest)], ["owner", "admin"]);
   await ADD_MEMBER(req(WIDE_KEY, "POST", { email: "guest@reach.test", role: "member" }));
-  assert.equal(await role(guest), "member");
+  assert.deepEqual([await role(boss), await role(guest)], ["owner", "admin"]);
+  await db.workspaceMember.updateMany({ where: { userId: guest }, data: { role: "member" } });
+  await ADD_MEMBER(req(WIDE_KEY, "POST", { email: "guest@reach.test", role: "admin" }));
+  assert.equal(await role(guest), "admin");
+  await db.workspaceMember.updateMany({ where: { userId: guest }, data: { role: "member" } });
 });
 
 test("the feed hides note rows whose owner is unknown, and other workspaces' member rows", async () => {

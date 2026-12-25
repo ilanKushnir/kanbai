@@ -98,29 +98,42 @@ export function TicketModal({
     onUpdated(next);
   }
 
-  // Only the newest request's answer counts: an older one would bring back
-  // the label or assignee just taken off.
-  const lastPatch = React.useRef(0);
+  // Quick edits overlap. What was clicked stays on screen until all of them have
+  // answered; then the server's newest answer counts, or the old values if none got through.
+  const burst = React.useRef<{ open: number; undo: Partial<SerializedTicket>; answer: SerializedTicket | null } | null>(null);
   /** Save a change. `expected` shows it at once, so a quick second click builds on the first. */
   async function patch(partial: Record<string, unknown>, expected?: Partial<SerializedTicket>): Promise<boolean> {
-    const before = latest.current;
-    const mine = ++lastPatch.current;
-    if (expected) apply({ ...before, ...expected });
+    const b = (burst.current ??= { open: 0, undo: {}, answer: null });
+    b.open++;
+    if (expected) {
+      const now = latest.current;
+      b.undo = { ...Object.fromEntries(Object.keys(expected).map((k) => [k, now[k as keyof SerializedTicket]])), ...b.undo };
+      apply({ ...now, ...expected });
+    }
     setSaving(true);
     try {
       const { ticket: next } = await api<{ ticket: SerializedTicket }>(`/api/tickets/${t.id}`, {
         method: "PATCH",
         body: partial,
       });
-      if (mine === lastPatch.current) apply(next);
+      if (!b.answer || next.updatedAt >= b.answer.updatedAt) b.answer = next;
       return true;
     } catch (e) {
-      if (expected && mine === lastPatch.current) apply(before);
       toast({ title: "Couldn't save", description: e instanceof Error ? e.message : undefined, variant: "error" });
       return false;
     } finally {
-      if (mine === lastPatch.current) setSaving(false);
+      if (--b.open === 0) {
+        burst.current = null;
+        setSaving(false);
+        apply(b.answer ?? { ...latest.current, ...b.undo });
+      }
     }
+  }
+
+  function editDescription() {
+    setDesc(t.description);
+    descDraft.current = null; // a cancelled draft is gone
+    setEditingDesc(true);
   }
 
   /** Save the description; the editor stays open with the text until that worked. */
@@ -208,19 +221,20 @@ export function TicketModal({
     }
   }
 
-  const discard = React.useRef(false);
+  const refused = React.useRef("");
   async function handleClose() {
     // Save an unfinished title or description, so closing with Escape or a tap
     // on the backdrop doesn't throw it away. If that fails the ticket stays
-    // open with the text; closing it again gives up on it.
+    // open with the text; closing it again, unchanged, gives up on it.
     const trimmed = title.trim();
     const draft = editingDesc ? descDraft.current?.trim() : undefined;
     const unsaved = {
       ...(trimmed && trimmed !== t.title ? { title: trimmed } : {}),
       ...(draft !== undefined && draft !== t.description ? { description: draft } : {}),
     };
-    if (Object.keys(unsaved).length && !discard.current && !(await patch(unsaved))) {
-      discard.current = true;
+    const text = JSON.stringify(unsaved);
+    if (text !== "{}" && text !== refused.current && !(await patch(unsaved))) {
+      refused.current = text;
       return;
     }
     onClose();
@@ -552,10 +566,7 @@ export function TicketModal({
           {t.description && !editingDesc && (
             <button
               type="button"
-              onClick={() => {
-                setDesc(t.description);
-                setEditingDesc(true);
-              }}
+              onClick={editDescription}
               className="rounded-md px-2 py-1 hover:bg-surface-2 hover:text-fg cursor-pointer"
               aria-label="Edit description"
             >
@@ -591,18 +602,14 @@ export function TicketModal({
             className="cursor-text rounded-xl border border-transparent px-3 py-2 text-sm transition-colors hover:border-border hover:bg-surface-2/40"
             onClick={(e) => {
               if ((e.target as HTMLElement).closest("a, button, input")) return;
-              setDesc(t.description);
-              setEditingDesc(true);
+              editDescription();
             }}
           >
             <DescriptionView value={t.description} onToggleCheckbox={(i) => patch({ description: toggleTask(t.description, i) })} />
           </div>
         ) : (
           <button
-            onClick={() => {
-              setDesc("");
-              setEditingDesc(true);
-            }}
+            onClick={editDescription}
             className="w-full rounded-xl border border-dashed border-border px-3 py-3 text-start text-sm text-fg-subtle transition-colors hover:border-primary hover:text-fg-muted cursor-text"
           >
             Add a description…

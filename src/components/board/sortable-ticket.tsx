@@ -72,9 +72,11 @@ export function SortableTicket({
         } else dragListeners.onKeyDown?.(e);
       }}
       onContextMenu={(e) => {
-        // Right-click (desktop): the card's actions at the pointer.
+        // Right-click (desktop): the card's actions at the pointer. A long press
+        // on a touch screen fires this too, but there it lifts the card.
         if (!own(e)) return;
         e.preventDefault();
+        if (isDragging || (e.nativeEvent as PointerEvent).pointerType === "touch") return;
         setMenuAt({ x: e.clientX, y: e.clientY });
       }}
       className={cn("group/card relative", ticket.id.startsWith("tmp-") && "animate-scale-in opacity-70")}

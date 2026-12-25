@@ -64,7 +64,7 @@ export function FocusToggle({ className, showLabel }: { className?: string; show
       >
         <span
           className={cn(
-            "absolute top-1/2 left-0.5 grid h-[1.125rem] w-[1.125rem] -translate-y-1/2 place-items-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+            "absolute top-1/2 left-0.5 grid h-[1.125rem] w-[1.125rem] -translate-y-1/2 place-items-center rounded-full shadow-sm transition-transform duration-200 ease-[var(--ease-out-emph)]",
             focus ? "translate-x-4 bg-primary-fg text-primary" : "bg-surface text-fg-subtle",
           )}
         >

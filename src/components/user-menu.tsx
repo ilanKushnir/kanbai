@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Check, LogOut, Settings, CircleUser, ShieldCheck, ChevronsUpDown, Building2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuItem } from "@/components/ui/menu";
@@ -10,7 +9,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/lib/client-api";
-import { clearDevice } from "@/lib/offline/clear-device";
+import { leaveDevice } from "@/lib/offline/clear-device";
 import { getSnapshot } from "@/lib/offline/sync-store";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +34,6 @@ export function UserMenu({
   workspaces: WorkspaceOption[];
   compact?: boolean;
 }) {
-  const router = useRouter();
   const { toast } = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = React.useState(false);
@@ -66,10 +64,13 @@ export function UserMenu({
       }))
     )
       return;
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    await clearDevice();
-    router.push("/login");
-    router.refresh();
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch (e) {
+      // Still signed in: saying otherwise would leave the account open to the next person here.
+      return toast({ title: "Couldn't log out", description: e instanceof Error ? e.message : undefined, variant: "error" });
+    }
+    await leaveDevice();
   }
 
   return (

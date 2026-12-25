@@ -48,14 +48,14 @@ export const POST = handler(async (req: Request) => {
     );
   }
 
-  // Adding someone who is already here must not demote them, and never the owner.
+  // Adding someone who is already here can only raise them; PATCH lowers a role.
   const current = await db.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId: agent.workspaceId, userId: user.id } },
     select: { role: true },
   });
   await db.workspaceMember.upsert({
     where: { workspaceId_userId: { workspaceId: agent.workspaceId, userId: user.id } },
-    update: input.role && current?.role !== "owner" ? { role: input.role } : {},
+    update: input.role === "admin" && current?.role === "member" ? { role: "admin" } : {},
     create: { workspaceId: agent.workspaceId, userId: user.id, role: input.role ?? "member" },
   });
 

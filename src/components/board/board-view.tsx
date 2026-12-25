@@ -860,6 +860,7 @@ export function BoardView({
 
       {selectedTicket && (
         <TicketModal
+          key={selectedTicket.id}
           ticket={selectedTicket}
           columns={cols}
           labels={board.labels}

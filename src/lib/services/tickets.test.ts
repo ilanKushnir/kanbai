@@ -74,7 +74,7 @@ test("a task becomes one ticket, however many times it's asked for", async () =>
   const note = await createNote(actor.id, "Paint the fence");
   const input = { boardId, columnId: col(false).id, title: "Paint the fence" };
   const both = await Promise.allSettled([promoteNote(note.id, input, actor), promoteNote(note.id, input, actor)]);
-  assert.equal(both.filter((r) => r.status === "fulfilled").length, 1);
+  assert.ok(both.some((r) => r.status === "fulfilled"));
   assert.equal(await db.ticket.count({ where: { title: "Paint the fence" } }), 1);
 });
 
@@ -85,4 +85,13 @@ test("removing someone also cancels the invite that would let them back in", asy
   await removeMember(wsId, guest.id);
   await acceptPendingInvitesFor(guest);
   assert.equal(await db.workspaceMember.count({ where: { userId: guest.id } }), 0);
+});
+
+test("moving a task to a board can be finished after it stopped half way", async () => {
+  const note = await createNote(actor.id, "Half moved");
+  const ticket = await createTicket({ boardId, title: "Half moved", sourceNoteId: note.id }, actor);
+  const done = await promoteNote(note.id, { boardId, title: "Half moved" }, actor);
+  assert.equal(done.id, ticket.id);
+  assert.equal((await db.note.findUniqueOrThrow({ where: { id: note.id } })).status, "sorted");
+  await assert.rejects(promoteNote(note.id, { boardId, title: "Half moved" }, actor), status(409));
 });

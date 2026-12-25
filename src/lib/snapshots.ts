@@ -348,9 +348,11 @@ async function buildRestoreOps(workspaceId: string, boards: SnapBoard[]): Promis
             create: { id: l.id, boardId: b.id, name: l.name, color: l.color },
           }),
         ),
-        ...b.columns.map(({ id, ...c }) =>
-          db.column.upsert({ where: { id }, update: c, create: { id, boardId: b.id, ...c } }),
-        ),
+        ...b.columns.map(({ id, ...rest }) => {
+          // Older snapshots have neither; left out, the column would keep today's.
+          const c = { ...rest, stage: rest.stage ?? null, subStates: rest.subStates ?? null };
+          return db.column.upsert({ where: { id }, update: c, create: { id, boardId: b.id, ...c } });
+        }),
         // Trashed tickets are all that is left here. They keep a column to come
         // back to, and give up a number the snapshot needs.
         ...(columnIds.length

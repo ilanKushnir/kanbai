@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
-import { clearDevice } from "@/lib/offline/clear-device";
+import { leaveDevice } from "@/lib/offline/clear-device";
 import { getSnapshot } from "@/lib/offline/sync-store";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/avatar-colors";
 import { cn } from "@/lib/utils";
@@ -96,9 +96,7 @@ export function AccountView({ isManager, user }: Props) {
     if (!yes) return;
     try {
       await api("/api/account/sessions", { method: "DELETE" });
-      await clearDevice();
-      router.push("/login");
-      router.refresh();
+      await leaveDevice();
     } catch (e) {
       toast({ title: "Couldn't sign out", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }

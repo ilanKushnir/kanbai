@@ -360,9 +360,11 @@ export async function promoteNote(
   actor: Actor,
 ) {
   const note = await loadNote(noteId);
-  if (note.ticket) throw new HttpError(409, "Note already sorted into a ticket");
+  // Linked but still on Today: an earlier try stopped half way, so this one only finishes it.
+  const halfDone = note.status === "inbox" && note.ticket?.boardId === input.boardId ? note.ticket : null;
+  if (note.ticket && !halfDone) throw new HttpError(409, "Note already sorted into a ticket");
 
-  const ticket = await createTicket(
+  const ticket = halfDone ?? await createTicket(
     {
       boardId: input.boardId,
       columnId: input.columnId ?? undefined,
@@ -392,8 +394,7 @@ export async function promoteNote(
     meta: { noteId, excerpt: excerpt(note.body), title: ticket.title },
   });
 
-  const linked = await db.ticket.findUnique({ where: { id: ticket.id }, include: ticketInclude });
-  return linked ? serializeTicket(linked) : ticket;
+  return serializeTicket(await db.ticket.findUniqueOrThrow({ where: { id: ticket.id }, include: ticketInclude }));
 }
 
 // ── A simple task's subtasks ────────────────────────────────────────────────

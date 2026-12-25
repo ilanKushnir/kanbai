@@ -14,8 +14,11 @@ export const POST = handler(async (req: Request) => {
   const input = parse(loginSchema, await readJson(req));
   const email = input.email.trim().toLowerCase();
   const ip = clientIp(req);
-  countAttempt(`login ${ip}`, 40);
-  countAttempt(`login ${ip} ${email}`, 10);
+  // The last one holds even when the address is made up; it is high so that a
+  // stranger's guesses don't easily lock the owner out.
+  const limits: [key: string, max: number][] = [[`login ${ip} ${email}`, 10], [`login ${email}`, 100]];
+  if (ip) limits.unshift([`login ${ip}`, 40]);
+  for (const [key, max] of limits) countAttempt(key, max);
   const user = await db.user.findUnique({ where: { email } });
 
   // Same response — and same work — whether the email exists or not.
@@ -24,8 +27,7 @@ export const POST = handler(async (req: Request) => {
     throw new HttpError(401, "Incorrect email or password.", "bad_credentials");
   }
 
-  forgetAttempt(`login ${ip}`);
-  forgetAttempt(`login ${ip} ${email}`);
+  for (const [key] of limits) forgetAttempt(key);
   await createSession(user.id);
   return ok({ ok: true });
 });

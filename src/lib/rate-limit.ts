@@ -29,7 +29,7 @@ export function forgetAttempt(key: string) {
   else attempts.delete(key);
 }
 
-/** The caller's address as the proxy in front of the app reports it. */
-export function clientIp(req: Request): string {
-  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "direct";
+/** The caller's address as the proxy in front of the app reports it. Without a proxy it's unknown, and a caller can make one up. */
+export function clientIp(req: Request): string | null {
+  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? null;
 }
