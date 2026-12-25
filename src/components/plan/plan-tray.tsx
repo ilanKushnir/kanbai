@@ -52,6 +52,7 @@ export function Tray({
 
   return (
     <aside
+      aria-label="To plan"
       data-drop="tray"
       className={cn(
         "flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-surface transition-[opacity,border-color,box-shadow]",

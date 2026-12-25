@@ -9,15 +9,17 @@ import { cn } from "@/lib/utils";
 export function KanbaiMark({
   className,
   variant = "auto",
+  alt = "KanbAi",
 }: {
   className?: string;
+  alt?: string;
   /** "auto" flips to a paper tile in dark mode; "black" always stays the black tile. */
   variant?: "auto" | "black" | "mono" | "gradient";
 }) {
   return (
     <Image
       src="/icon-512.png"
-      alt="KanbAi"
+      alt={alt}
       width={64}
       height={64}
       priority
@@ -32,7 +34,7 @@ export function KanbaiMark({
  */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={className}>
+    <span className={className} translate="no">
       Kanb<span className="text-accent">Ai</span>
     </span>
   );
@@ -52,7 +54,7 @@ export function Logo({
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <KanbaiMark variant={variant} className={cn("h-8 w-8", markClassName)} />
+      <KanbaiMark variant={variant} alt={showWordmark ? "" : "KanbAi"} className={cn("h-8 w-8", markClassName)} />
       {showWordmark && (
         <Wordmark className="font-display text-[1.4rem] leading-none tracking-[-0.04em]" />
       )}

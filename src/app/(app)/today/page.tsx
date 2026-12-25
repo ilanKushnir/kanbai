@@ -74,7 +74,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const agent = agents[0] ?? null;
 
   const aside = (
-    <aside className="min-w-0 space-y-5 lg:pt-1">
+    <aside aria-label="Agents and recent changes" className="min-w-0 space-y-5 lg:pt-1">
       {/* Agent */}
       <section className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex items-center gap-3 px-4 pt-4">

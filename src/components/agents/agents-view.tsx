@@ -337,7 +337,7 @@ function AgentCard({
         <Avatar name={agent.name} color={agent.color} isAgent size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-base font-semibold">{agent.name}</h3>
+            <h2 className="truncate text-base font-semibold">{agent.name}</h2>
             <Badge tone={conn?.tone ?? "slate"} dot>
               <span suppressHydrationWarning>{conn?.label ?? (disabled ? "Disabled" : "…")}</span>
             </Badge>

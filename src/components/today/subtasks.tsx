@@ -56,7 +56,7 @@ export function SubtaskToggle({ items, open, onClick }: { items: SubtaskItem[]; 
       aria-expanded={open}
       aria-label={`${done} of ${total} subtasks done, ${open ? "hide" : "show"} them`}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-1.5 py-px tabular-nums transition-colors duration-150 cursor-pointer",
+        "-my-0.5 inline-flex min-h-6 items-center gap-1 rounded-full px-1.5 tabular-nums transition-colors duration-150 cursor-pointer",
         done === total ? "text-success" : "text-fg-muted",
         open ? "bg-surface-3" : "hover:bg-surface-2",
       )}

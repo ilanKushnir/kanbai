@@ -198,6 +198,7 @@
 
 /* In a layer, so a border-*, rounded-* or outline-* class on the element wins. */
 @layer base {
+  h1, h2, h3 { text-wrap: balance; }
   *, ::before, ::after {
     border-color: var(--color-border);
   }
@@ -348,8 +349,6 @@ body {
   border-style: dashed;
   border-color: color-mix(in oklab, var(--color-border) 85%, transparent);
 }
-.kb-col-intake:not(:hover):not(:focus-within) { opacity: 0.9; }
-.kb-col-intake { transition: opacity 0.2s ease, background 0.2s ease; }
 .kb-col-backlog {
   background: color-mix(in oklab, var(--color-surface-2) 68%, transparent);
   border-color: color-mix(in oklab, var(--color-border) 45%, transparent);

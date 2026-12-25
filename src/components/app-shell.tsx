@@ -170,8 +170,14 @@ function Shell({
 
   return (
     <div className="kb-app flex h-dvh overflow-hidden bg-bg">
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-fg"
+      >
+        Skip to content
+      </a>
       {/* ── Desktop sidebar ───────────────────────────── */}
-      <aside className={cn("hidden w-60 shrink-0 flex-col border-r border-border bg-surface", !focused && "md:flex")}>
+      <aside aria-label="Sidebar" className={cn("hidden w-60 shrink-0 flex-col border-r border-border bg-surface", !focused && "md:flex")}>
         <div className="px-4 h-16 flex items-center">
           <Link href="/today" className="flex items-center">
             <Logo />
@@ -279,7 +285,7 @@ function Shell({
         </header>
 
         <div className="relative flex-1 min-h-0 min-w-0">
-          <main className="h-full overflow-y-auto overscroll-contain touch-pan-y">{children}</main>
+          <main id="content" tabIndex={-1} className="h-full overflow-y-auto overscroll-contain touch-pan-y outline-none">{children}</main>
           {pendingHref && (
             <div key={pendingHref} className="kb-pending absolute inset-0 overflow-hidden bg-bg" aria-hidden>
               <SkeletonFor href={pendingHref} />

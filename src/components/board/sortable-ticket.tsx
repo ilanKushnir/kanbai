@@ -29,7 +29,11 @@ export function SortableTicket({
   /** Quick "done" without opening the card; absent when the board has no done column. */
   onDone?: (ticketId: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: ticket.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: ticket.id,
+    // A button may not hold other buttons, and this card holds two.
+    attributes: { role: "group", roleDescription: "ticket" },
+  });
   // Only the card itself drags. React also sends it what happens in its buttons
   // and in its menus, though those are drawn elsewhere on the page.
   const own = (e: React.SyntheticEvent) => {
@@ -59,7 +63,14 @@ export function SortableTicket({
       id={`tk-${ticket.id}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}
+      aria-label={ticket.title}
       {...dragListeners}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && own(e) && !isDragging) {
+          e.preventDefault();
+          onClick();
+        } else dragListeners.onKeyDown?.(e);
+      }}
       onContextMenu={(e) => {
         // Right-click (desktop): the card's actions at the pointer.
         if (!own(e)) return;

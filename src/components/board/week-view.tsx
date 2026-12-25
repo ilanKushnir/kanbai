@@ -340,8 +340,8 @@ export function WeekView({
                       aria-label={d.date.toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" })}
                       className={cn(
                         "relative flex min-h-[7rem] flex-col gap-1.5 rounded-2xl border p-2 outline-none xl:min-h-[14rem]",
-                        isToday ? "kb-today" : "border-border bg-surface-2/60",
-                        isPast && !isToday && "opacity-75",
+                        isToday ? "kb-today" : "border-border",
+                        !isToday && !isPast && "bg-surface-2/60",
                       )}
                     >
                       {isToday && todayFlash > 0 && (
@@ -460,7 +460,6 @@ function WeekCard({
       className={cn(
         "rounded-xl border border-border bg-surface p-2 text-start shadow-card transition-[border-color,box-shadow] duration-150",
         "hover:border-border-strong hover:shadow-md cursor-pointer",
-        ticket.done && "opacity-70",
       )}
     >
       {/* dir="auto": first strong character sets base direction, so Hebrew/Arabic

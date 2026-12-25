@@ -133,7 +133,7 @@ export function AccountView({ isManager, user }: Props) {
             </div>
             <div>
               <Label htmlFor="acc-email">Email</Label>
-              <Input id="acc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input id="acc-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
           </div>
           <div>

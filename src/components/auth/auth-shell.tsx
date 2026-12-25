@@ -27,7 +27,7 @@ export function AuthShell({
       </div>
 
       {/* Form */}
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-10 pt-6 md:px-12">
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-10 pt-6 md:px-12">
         <div className="w-full max-w-sm">
           <div className="mb-8">
             <Logo markClassName="h-9 w-9" />
@@ -38,7 +38,7 @@ export function AuthShell({
           {footer && <div className="mt-5 text-sm text-fg-muted">{footer}</div>}
           <div className="mt-10 text-xs text-fg-subtle">powered by {POWERED_BY}</div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

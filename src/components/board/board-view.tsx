@@ -792,7 +792,13 @@ export function BoardView({
         // Sub-state zones mount mid-drag (when the drag first hovers a column),
         // so droppable rects must be re-measured continuously, not just at start.
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-        accessibility={{ announcements }}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: {
+            draggable:
+              "Press Enter to open the ticket. Press Space to pick it up, the arrow keys to move it, Space to drop it and Escape to cancel.",
+          },
+        }}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}

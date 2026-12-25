@@ -292,7 +292,7 @@ function DayRow({ item, draggable, drag, onToggle, onOpenTicket, onPick, pickedI
       </span>
       <div className="min-w-0 flex-1 py-1.5" dir={textDirection(title)}>
         {ticket ? (
-          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={cn("line-clamp-2 w-full text-start text-sm leading-5 cursor-pointer hover:underline", item.done && "text-fg-muted line-through")}>
+          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={cn("line-clamp-2 min-h-6 w-full text-start text-sm leading-5 cursor-pointer hover:underline", item.done && "text-fg-muted line-through")}>
             {ticket.number != null && <span className="text-fg-subtle">#{ticket.number} </span>}
             {title}
           </button>

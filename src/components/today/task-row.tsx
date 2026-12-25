@@ -218,7 +218,7 @@ export function Row({
         {titleEl}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.75rem] text-fg-subtle">
           {ticket && (
-            <Link href={`/boards/${ticket.board.slug}`} className="inline-flex items-center gap-1 hover:text-fg" dir="auto">
+            <Link href={`/boards/${ticket.board.slug}`} className="-my-1 inline-flex items-center gap-1 py-1 hover:text-fg" dir="auto">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: tone(ticket.board.color).dot }} />
               {ticket.board.name}
               {!quiet && ticket.number != null && <span className="text-fg-subtle">#{ticket.number}</span>}
