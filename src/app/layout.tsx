@@ -34,10 +34,8 @@ export const viewport: Viewport = {
   ],
   width: "device-width",
   initialScale: 1,
-  // Native-like: stop iOS from auto-zooming on input focus (which then makes the
-  // whole standalone app pan-scrollable). Honored in display:standalone home-screen apps.
-  maximumScale: 1,
-  userScalable: false,
+  // No maximumScale or userScalable: pinch zoom stays available. What they used to
+  // stop, iOS zooming into a small field, is handled by the field size in globals.css.
   viewportFit: "cover",
 };
 

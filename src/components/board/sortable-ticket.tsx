@@ -79,7 +79,7 @@ export function SortableTicket({
         if (isDragging || (e.nativeEvent as PointerEvent).pointerType === "touch") return;
         setMenuAt({ x: e.clientX, y: e.clientY });
       }}
-      className={cn("group/card relative", ticket.id.startsWith("tmp-") && "animate-scale-in opacity-70")}
+      className={cn("group/card relative", ticket.id.startsWith("tmp-") && "animate-scale-in")}
     >
       <TicketCard
         ticket={ticket}

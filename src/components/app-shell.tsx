@@ -285,7 +285,7 @@ function Shell({
         </header>
 
         <div className="relative flex-1 min-h-0 min-w-0">
-          <main id="content" tabIndex={-1} className="h-full overflow-y-auto overscroll-contain touch-pan-y outline-none">{children}</main>
+          <main id="content" tabIndex={-1} className="h-full overflow-x-hidden overflow-y-auto overscroll-contain outline-none">{children}</main>
           {pendingHref && (
             <div key={pendingHref} className="kb-pending absolute inset-0 overflow-hidden bg-bg" aria-hidden>
               <SkeletonFor href={pendingHref} />

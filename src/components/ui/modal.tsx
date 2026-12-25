@@ -59,6 +59,8 @@ export function Modal({
     const vv = window.visualViewport;
     if (!open || !vv) return;
     const sync = () => {
+      // Pinch zoom shrinks the visual viewport too, but nothing covers the sheet.
+      if (vv.scale > 1.01) return;
       const covered = window.innerHeight - vv.height > 1 || vv.offsetTop > 0;
       setViewport(covered ? { top: vv.offsetTop, height: vv.height } : null);
     };
@@ -79,7 +81,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex touch-none items-end justify-center overflow-hidden sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex touch-pinch-zoom items-end justify-center overflow-hidden sm:items-center sm:p-4"
       style={viewport ? { top: viewport.top, height: viewport.height, bottom: "auto" } : undefined}
     >
       <div

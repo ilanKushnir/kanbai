@@ -179,8 +179,8 @@ export function usePlanDrag(onStart: () => void, onDrop: (item: TaskItem, target
             const p = ev.touches[0];
             if (!p) return;
             if (!live.current) {
-              // Moved before the hold: it's a scroll or a swipe, not a drag.
-              if (Math.hypot(p.clientX - x0, p.clientY - y0) > TOUCH_SLOP) {
+              // Moved before the hold, or a second finger: a scroll, a swipe or a pinch, not a drag.
+              if (ev.touches.length > 1 || Math.hypot(p.clientX - x0, p.clientY - y0) > TOUCH_SLOP) {
                 clearTimeout(timer);
                 cleanup();
               }

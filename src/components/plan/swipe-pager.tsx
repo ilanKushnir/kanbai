@@ -161,7 +161,7 @@ export function SwipePager({
   return (
     <div
       ref={box}
-      className={cn("relative touch-pan-y overflow-hidden", className)}
+      className={cn("relative touch-pan-y touch-pinch-zoom overflow-hidden", className)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}

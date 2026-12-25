@@ -30,12 +30,13 @@ export function KanbaiMark({
 
 /**
  * The name as a wordmark: Kanban + AI, so the "Ai" carries the one signal
- * colour — the same lone vermilion accent every illustration gets.
+ * colour — the same lone vermilion accent every illustration gets. On light
+ * grey the accent itself is 4.2:1, so as text it is a shade darker (4.6:1).
  */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={className} translate="no">
-      Kanb<span className="text-accent">Ai</span>
+      Kanb<span className="text-[#ca360d] dark:text-accent">Ai</span>
     </span>
   );
 }

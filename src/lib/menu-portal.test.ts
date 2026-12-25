@@ -13,9 +13,10 @@ const modal = readFileSync("src/components/ui/modal.tsx", "utf8");
 const layer = readFileSync("src/components/ui/layer.ts", "utf8");
 const admin = readFileSync("src/components/admin/admin-dashboard.tsx", "utf8");
 
-test("menu content renders through a body portal with fixed positioning", () => {
+test("menu content renders through a portal, inside its dialog or the main landmark, with fixed positioning", () => {
   assert.match(menu, /createPortal\(/);
-  assert.match(menu, /document\.body,?\s*\)/);
+  assert.match(menu, /closest\('\[aria-modal="true"\]'\) \?\? document\.querySelector\("main"\) \?\? document\.body/);
+  assert.equal(menu.match(/\bdocument\.body\b/g)?.length, 1, "no popup portals straight to the body");
   assert.match(menu, /position: "fixed"/);
   // the old in-flow dropdown that overflow-hidden ancestors clipped
   assert.doesNotMatch(menu, /"absolute z-40/);

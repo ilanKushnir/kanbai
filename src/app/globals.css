@@ -216,6 +216,13 @@ html {
   /* No horizontal page scroll, and no rubber-band that exposes the global canvas. */
   overflow-x: hidden;
   overscroll-behavior: none;
+  /* Scroll and pinch, but no zoom from two quick taps on a row. */
+  touch-action: manipulation;
+}
+
+/* iOS zooms the page into any field whose text is under 16px. The ticket title is already larger. */
+@media (pointer: coarse) {
+  :is(input, textarea, select, [contenteditable="true"]):not(.text-xl) { font-size: 1rem; }
 }
 
 body {
@@ -283,8 +290,9 @@ body {
 @keyframes hero-in { from { opacity: 0; transform: scale(1.03) } to { opacity: 1; transform: scale(1) } }
 
 .animate-fade-in { animation: fade-in 0.18s ease-out both; }
-.animate-scale-in { animation: scale-in 0.16s var(--ease-out-emph) both; }
-.animate-slide-up { animation: slide-up 0.26s var(--ease-out-emph) both; }
+/* `backwards`, not `both`: a dialog that keeps its last transform would shift the fixed menus inside it. */
+.animate-scale-in { animation: scale-in 0.16s var(--ease-out-emph) backwards; }
+.animate-slide-up { animation: slide-up 0.26s var(--ease-out-emph) backwards; }
 .animate-slide-down-fade { animation: slide-down-fade 0.16s var(--ease-out-soft) both; }
 .animate-slide-up-fade { animation: slide-up-fade 0.16s var(--ease-out-soft) both; }
 .animate-icon-pop { animation: icon-pop var(--motion-fast) var(--ease-out-emph) both; }

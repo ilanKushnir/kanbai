@@ -17,6 +17,18 @@ const PopupKindContext = React.createContext<PopupKind>("menu");
 const PANEL = "z-[80] rounded-xl border border-border bg-surface p-1 shadow-lg outline-none";
 const HIDDEN: React.CSSProperties = { position: "fixed", visibility: "hidden" };
 
+/**
+ * Where a popup renders: the dialog it was opened from, or the page's main
+ * landmark. Screen readers skip what sits outside both.
+ */
+const popupHost = (from?: Element | null) => from?.closest('[aria-modal="true"]') ?? document.querySelector("main") ?? document.body;
+
+/** The box fixed positions count from. Pinch-zoomed, iOS gives only the visible part as innerWidth/innerHeight. */
+const fixedBox = () =>
+  (window.visualViewport?.scale ?? 1) > 1.01
+    ? { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }
+    : { width: window.innerWidth, height: window.innerHeight };
+
 /** Close on a press outside, and on scroll or resize: the position is measured once, at open. */
 function useDismiss(open: boolean, inside: React.RefObject<HTMLElement | null>[], close: () => void) {
   const latest = React.useRef({ inside, close });
@@ -49,7 +61,7 @@ function useDismiss(open: boolean, inside: React.RefObject<HTMLElement | null>[]
 }
 
 /**
- * Popover menu. The content renders through a body portal with fixed
+ * Popover menu. The content renders through a portal with fixed
  * positioning so it can escape overflow-hidden ancestors (rounded list cards,
  * scroll containers) and stacking contexts; it layers above the z-50 modal.
  * `trigger` must be a focusable element, normally a button.
@@ -73,6 +85,7 @@ export function Menu({
   contentClassName?: string;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [host, setHost] = React.useState<Element | null>(null);
   const anchorRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const byKeyboard = React.useRef(false);
@@ -93,16 +106,17 @@ export function Menu({
     const r = anchor.getBoundingClientRect();
     const gap = 6;
     const h = content.offsetHeight;
-    const below = window.innerHeight - r.bottom - gap - 8;
+    const box = fixedBox();
+    const below = box.height - r.bottom - gap - 8;
     const above = r.top - gap - 8;
     const openUp = h > below && above > below;
     const room = openUp ? above : below;
     setPos({
       position: "fixed",
-      ...(openUp ? { bottom: window.innerHeight - r.top + gap } : { top: r.bottom + gap }),
+      ...(openUp ? { bottom: box.height - r.top + gap } : { top: r.bottom + gap }),
       ...(align === "end"
-        ? { right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - content.offsetWidth - 8)) }
-        : { left: Math.max(8, Math.min(r.left, window.innerWidth - content.offsetWidth - 8)) }),
+        ? { right: Math.max(8, Math.min(box.width - r.right, box.width - content.offsetWidth - 8)) }
+        : { left: Math.max(8, Math.min(r.left, box.width - content.offsetWidth - 8)) }),
       ...(h > room ? { maxHeight: room, overflowY: "auto" } : {}),
     });
   }, [open, align]);
@@ -125,12 +139,16 @@ export function Menu({
         onClick={(e) => {
           byKeyboard.current = e.detail === 0;
           if (open) close();
-          else setOpen(true);
+          else {
+            setHost(popupHost(e.currentTarget));
+            setOpen(true);
+          }
         }}
       >
         {React.cloneElement(trigger as React.ReactElement<React.AriaAttributes>, { "aria-haspopup": kind, "aria-expanded": open })}
       </div>
       {open &&
+        host &&
         createPortal(
           <PopupKindContext value={kind}>
             <div
@@ -151,7 +169,7 @@ export function Menu({
               {typeof children === "function" ? children(close) : children}
             </div>
           </PopupKindContext>,
-          document.body,
+          host,
         )}
     </div>
   );
@@ -191,6 +209,7 @@ export function ContextMenu({
   }, [at, onClose]);
 
   if (!at) return null;
+  const box = fixedBox();
   return createPortal(
     <PopupKindContext value="menu">
       <div
@@ -203,8 +222,8 @@ export function ContextMenu({
           size
             ? {
                 position: "fixed",
-                left: Math.max(8, Math.min(at.x, window.innerWidth - size.w - 8)),
-                top: Math.max(8, Math.min(at.y, window.innerHeight - size.h - 8)),
+                left: Math.max(8, Math.min(at.x, box.width - size.w - 8)),
+                top: Math.max(8, Math.min(at.y, box.height - size.h - 8)),
               }
             : HIDDEN
         }
@@ -213,7 +232,7 @@ export function ContextMenu({
         {typeof children === "function" ? children(onClose) : children}
       </div>
     </PopupKindContext>,
-    document.body,
+    popupHost(),
   );
 }
 
