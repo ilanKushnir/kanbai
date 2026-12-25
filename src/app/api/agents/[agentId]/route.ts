@@ -12,7 +12,7 @@ export const PATCH = handler(
     const { agentId } = await params;
     await assertAgentInWorkspace(agentId, ctx.workspace.id);
     const input = parse(updateAgentSchema, await readJson(req));
-    const agent = await updateAgent(agentId, input);
+    const agent = await updateAgent(agentId, input, { id: ctx.user.id, role: ctx.role });
     return ok({ agent });
   },
 );

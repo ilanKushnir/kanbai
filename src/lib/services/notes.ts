@@ -286,7 +286,7 @@ export async function updateNote(
   await logActivity({
     actor: noteActor(actor),
     action: nowDone ? "note.done" : reopened ? "note.reopened" : "note.updated",
-    meta: { noteId, excerpt: excerpt(note.body), fields: changed, ...(nowDone ? { doneOn: input.doneOn } : {}) },
+    meta: { noteId, userId: note.userId, excerpt: excerpt(note.body), fields: changed, ...(nowDone ? { doneOn: input.doneOn } : {}) },
   });
   return serializeNote(note);
 }
@@ -318,7 +318,7 @@ export async function moveNote(
   await logActivity({
     actor: noteActor(actor),
     action: "note.moved",
-    meta: { noteId, excerpt: excerpt(note.body), scheduledDay, position: clamped },
+    meta: { noteId, userId, excerpt: excerpt(note.body), scheduledDay, position: clamped },
   });
   return serializeNote(note);
 }
@@ -326,7 +326,7 @@ export async function moveNote(
 /** Soft-delete: move to "Recently deleted" (restorable for 30 days, then purged). */
 export async function deleteNote(noteId: string, actor?: Actor | null) {
   const note = await db.note.update({ where: { id: noteId }, data: { deletedAt: new Date() } });
-  await logActivity({ actor: noteActor(actor), action: "note.deleted", meta: { noteId, excerpt: excerpt(note.body) } });
+  await logActivity({ actor: noteActor(actor), action: "note.deleted", meta: { noteId, userId: note.userId, excerpt: excerpt(note.body) } });
 }
 
 export async function addAttachment(

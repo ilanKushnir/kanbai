@@ -12,7 +12,7 @@ export const PATCH = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId, subtaskId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const input = parse(updateSubtaskSchema, await readJson(req));
     const result = await updateSubtask(ticketId, subtaskId, input, { type: "agent", id: agent.id, name: agent.name });
     return ok(result);
@@ -24,7 +24,7 @@ export const DELETE = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId, subtaskId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const result = await deleteSubtask(ticketId, subtaskId, { type: "agent", id: agent.id, name: agent.name });
     return ok({ ok: true, ...result });
   },

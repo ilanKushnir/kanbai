@@ -27,7 +27,7 @@ export const PATCH = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const input = parse(updateTicketSchema, await readJson(req));
     const ticket = await updateTicket(ticketId, input, { type: "agent", id: agent.id, name: agent.name });
     return ok({ ticket });
@@ -41,7 +41,7 @@ export const DELETE = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     await deleteTicket(ticketId, { type: "agent", id: agent.id, name: agent.name });
     return ok({ ok: true, restorableFor: "30 days" });
   },

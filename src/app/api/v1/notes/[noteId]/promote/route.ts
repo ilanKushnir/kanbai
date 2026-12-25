@@ -30,7 +30,7 @@ export const POST = handler(
     if (note.ticket) throw new HttpError(409, "Note already sorted into a ticket");
 
     const input = parse(promoteNoteV1Schema, await readJson(req));
-    await assertAgentBoardAccess(agent, input.boardId);
+    await assertAgentBoardAccess(agent, input.boardId, true);
     // Snapshot before ANY write this session — label creation included — so a
     // restore can fully undo the promotion.
     await guardAgentSnapshot(agent.workspaceId, { id: agent.id, name: agent.name });

@@ -58,12 +58,14 @@ type WorkspaceMemberLite = { id: string; name: string; email: string; role: stri
 export function AgentsView({
   agents: initial,
   members = [],
+  me,
   appUrl,
   activity = [],
 }: {
   agents: AgentFull[];
-  /** Workspace members an agent can be owned by (owner caps its board access). */
+  /** Workspace members, to name each agent's owner. */
   members?: WorkspaceMemberLite[];
+  me: Me;
   appUrl: string;
   /** What agents did recently — the trust feed. */
   activity?: ActivityItem[];
@@ -152,6 +154,7 @@ export function AgentsView({
               key={a.id}
               agent={a}
               members={members}
+              me={me}
               now={now}
               onUpdate={update}
               onRevealKey={(key) => setRevealKey({ name: a.name, key })}
@@ -236,9 +239,12 @@ function Step({
   );
 }
 
+type Me = { id: string; role: string };
+
 function AgentCard({
   agent,
   members,
+  me,
   now,
   onUpdate,
   onRevealKey,
@@ -247,6 +253,7 @@ function AgentCard({
 }: {
   agent: AgentFull;
   members: WorkspaceMemberLite[];
+  me: Me;
   now: number | null;
   onUpdate: (a: AgentFull) => void;
   onRevealKey: (key: string) => void;
@@ -334,6 +341,8 @@ function AgentCard({
   const disabled = agent.status !== "active";
   const conn = now == null ? null : agentConnection(agent, now);
   const owner = agent.ownerUserId ? members.find((m) => m.id === agent.ownerUserId) : null;
+  // The key acts as the agent's person, so only they may hand it out (the server checks too).
+  const holdsKey = agent.ownerUserId ? agent.ownerUserId === me.id : me.role === "owner";
 
   return (
     <div className={cn("rounded-2xl border border-border bg-surface p-4 shadow-card", disabled && "opacity-70")}>
@@ -355,9 +364,11 @@ function AgentCard({
             </span>
           </div>
         </div>
-        <Button size="sm" variant={agent.lastSeenAt ? "outline" : "primary"} onClick={connect} disabled={busy === "connect" || disabled}>
-          <Link2 className="h-3.5 w-3.5" /> {agent.lastSeenAt ? "Reconnect" : "Connect"}
-        </Button>
+        {holdsKey && (
+          <Button size="sm" variant={agent.lastSeenAt ? "outline" : "primary"} onClick={connect} disabled={busy === "connect" || disabled}>
+            <Link2 className="h-3.5 w-3.5" /> {agent.lastSeenAt ? "Reconnect" : "Connect"}
+          </Button>
+        )}
         <Menu
           align="end"
           trigger={
@@ -380,14 +391,16 @@ function AgentCard({
               >
                 {disabled ? "Enable" : "Disable"} agent
               </MenuItem>
-              <MenuItem
-                onClick={() => {
-                  close();
-                  rotateKey();
-                }}
-              >
-                Show a new API key (manual setup)
-              </MenuItem>
+              {holdsKey && (
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    rotateKey();
+                  }}
+                >
+                  Show a new API key (manual setup)
+                </MenuItem>
+              )}
               <MenuItem
                 className="text-danger hover:bg-danger-soft"
                 onClick={() => {
@@ -408,9 +421,11 @@ function AgentCard({
           <code className="flex-1 truncate rounded-lg bg-surface-2 px-2.5 py-1.5 font-mono text-xs">
             {agent.apiKeyPrefix ? `${agent.apiKeyPrefix}••••••••${agent.apiKeyLast4}` : "no key"}
           </code>
-          <Button size="sm" variant="outline" onClick={rotateKey} disabled={busy === "rotate"}>
-            <RefreshCw className={cn("h-3.5 w-3.5", busy === "rotate" && "animate-spin")} /> Rotate
-          </Button>
+          {holdsKey && (
+            <Button size="sm" variant="outline" onClick={rotateKey} disabled={busy === "rotate"}>
+              <RefreshCw className={cn("h-3.5 w-3.5", busy === "rotate" && "animate-spin")} /> Rotate
+            </Button>
+          )}
         </div>
       </Field>
 
@@ -433,35 +448,32 @@ function AgentCard({
         >
           {(close) => (
             <>
-              <MenuItem
-                active={!agent.ownerUserId}
-                onClick={() => {
-                  close();
-                  if (agent.ownerUserId) patch({ ownerUserId: null }, "owner");
-                }}
-              >
-                Workspace-wide (no owner)
-              </MenuItem>
-              {members.map((m) => (
+              {me.role === "owner" && (
                 <MenuItem
-                  key={m.id}
-                  active={agent.ownerUserId === m.id}
+                  active={!agent.ownerUserId}
                   onClick={() => {
                     close();
-                    if (agent.ownerUserId !== m.id) patch({ ownerUserId: m.id }, "owner");
+                    if (agent.ownerUserId) patch({ ownerUserId: null }, "owner");
                   }}
                 >
-                  <Avatar name={m.name} size={16} />
-                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                  <span className="text-[0.625rem] text-fg-subtle">{m.role}</span>
+                  Workspace-wide (no owner)
                 </MenuItem>
-              ))}
+              )}
+              <MenuItem
+                active={agent.ownerUserId === me.id}
+                onClick={() => {
+                  close();
+                  if (agent.ownerUserId !== me.id) patch({ ownerUserId: me.id }, "owner");
+                }}
+              >
+                Me
+              </MenuItem>
             </>
           )}
         </Menu>
         <p className="mt-1.5 text-xs text-fg-subtle">
-          A user-owned agent only reaches the boards its owner can access (managers see all, members
-          need a board share). Workspace-wide agents reach every board.
+          An agent with an owner reaches only that person&apos;s tasks and boards. A workspace-wide one
+          acts for the workspace&apos;s owner and reaches everything here.
         </p>
       </Field>
 

@@ -18,7 +18,7 @@ export default async function AgentsPage() {
     orderBy: { createdAt: "asc" },
   });
 
-  // Workspace members an agent can be owned by (owner caps its board access).
+  // For showing whose agent each one is.
   const members = (
     await db.workspaceMember.findMany({
       where: { workspaceId: ctx.workspace.id },
@@ -42,7 +42,7 @@ export default async function AgentsPage() {
     createdAt: a.createdAt.toISOString(),
   }));
 
-  const activity = await listActivity({ workspaceId: ctx.workspace.id, limit: 40, actorType: "agent" }).catch(() => []);
+  const activity = await listActivity({ workspaceId: ctx.workspace.id, limit: 40, actorType: "agent", noteUserId: ctx.user.id }).catch(() => []);
 
-  return <AgentsView agents={data} members={members} appUrl={process.env.NEXT_PUBLIC_APP_URL ?? ""} activity={activity} />;
+  return <AgentsView agents={data} members={members} me={{ id: ctx.user.id, role: ctx.role }} appUrl={process.env.NEXT_PUBLIC_APP_URL ?? ""} activity={activity} />;
 }

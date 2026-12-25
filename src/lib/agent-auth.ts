@@ -19,6 +19,15 @@ export async function requireAgent(req: Request): Promise<Agent> {
   if (!agent) throw new HttpError(401, "Invalid API key.", "invalid_key");
   if (agent.status !== "active") throw new HttpError(403, "This agent is disabled.", "agent_disabled");
 
+  // An agent acts for its owner, so it stops when they are disabled or leave.
+  if (agent.ownerUserId) {
+    const owner = await db.workspaceMember.findFirst({
+      where: { workspaceId: agent.workspaceId, userId: agent.ownerUserId, user: { status: "active" } },
+      select: { id: true },
+    });
+    if (!owner) throw new HttpError(403, "This agent's owner no longer has access to its workspace.", "owner_inactive");
+  }
+
   // Touch last-seen without blocking the request.
   void db.agent.update({ where: { id: agent.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   return agent;

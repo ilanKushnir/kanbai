@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { HttpError } from "@/lib/api";
 import { generateApiKey, generateConnectCode, hashApiKey } from "@/lib/crypto";
 import { ALL_SCOPES } from "@/lib/constants";
+import { agentPersonId } from "@/lib/access";
 
 export function serializeAgent(a: {
   id: string;
@@ -35,14 +36,33 @@ export function serializeAgent(a: {
   };
 }
 
+/** The signed-in manager changing an agent. */
+export type AgentManager = { id: string; role: string };
+
+/**
+ * An agent's key acts as a person: its owner, or the workspace's owner when it
+ * has none. So only that person may hand the key (or a connect code) out;
+ * other managers can still rename, limit, disable or delete the agent.
+ */
+export async function assertHoldsAgentKey(agentId: string, by: AgentManager) {
+  const agent = await db.agent.findUniqueOrThrow({ where: { id: agentId }, select: { workspaceId: true, ownerUserId: true } });
+  const person = await agentPersonId(agent);
+  if (person ? person !== by.id : by.role !== "owner") {
+    throw new HttpError(403, "This agent acts for someone else, so only they can get its key.", "agent_not_yours");
+  }
+}
+
 export async function createAgent(
   workspaceId: string,
   input: { name: string; kind: string; color?: string },
+  by: AgentManager,
 ) {
   const key = generateApiKey();
   const agent = await db.agent.create({
     data: {
       workspaceId,
+      // Workspace-wide agents act as the workspace's owner, so only the owner makes them.
+      ownerUserId: by.role === "owner" ? null : by.id,
       name: input.name,
       kind: input.kind,
       color: input.color ?? "#d63a0e",
@@ -136,21 +156,17 @@ export async function updateAgent(
     scopes: string[];
     ownerUserId: string | null;
   }>,
+  by: AgentManager,
 ) {
   const data: Record<string, unknown> = {};
   if (input.ownerUserId !== undefined) {
-    // The owning user caps the agent's board access to their own — they must
-    // belong to the agent's workspace. null returns the agent to workspace-wide.
-    if (input.ownerUserId) {
-      const existing = await db.agent.findUnique({ where: { id: agentId }, select: { workspaceId: true } });
-      if (!existing) throw new HttpError(404, "Agent not found");
-      const member = await db.workspaceMember.findFirst({
-        where: { workspaceId: existing.workspaceId, userId: input.ownerUserId },
-        select: { id: true },
-      });
-      if (!member) throw new HttpError(422, "Owner must be a member of this workspace");
+    // Whoever holds the key would act as the new owner: you can only sign up
+    // yourself. null (workspace-wide) means the workspace's owner.
+    const ownerUserId = input.ownerUserId || null;
+    if (ownerUserId ? ownerUserId !== by.id : by.role !== "owner") {
+      throw new HttpError(403, "You can only make yourself an agent's owner.", "agent_not_yours");
     }
-    data.ownerUserId = input.ownerUserId || null;
+    data.ownerUserId = ownerUserId;
   }
   if (input.name !== undefined) data.name = input.name;
   if (input.status !== undefined) data.status = input.status;

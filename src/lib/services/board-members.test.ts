@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/api";
 import { listBoardMembers, boardAssigneeUsers, setBoardMemberAccess, shareBoardByEmail } from "./board-members";
-import { updateAgent } from "./agents";
+import { assertHoldsAgentKey, createAgent, updateAgent } from "./agents";
 import { agentAccessibleBoardIds, assertAgentBoardAccess } from "@/lib/access";
 
 // Board sharing semantics: owners/admins implicitly access every board; plain
@@ -130,16 +130,21 @@ test("agentAccessibleBoardIds mirrors the owning user's access", async () => {
   assert.deepEqual(await agentAccessibleBoardIds({ ...base, ownerUserId: mallory }), []);
 });
 
-test("updateAgent: the owner must belong to the agent's workspace; null clears it", async () => {
-  const agent = await db.agent.create({ data: { workspaceId: wsId, name: "Owned bot" } });
-  await updateAgent(agent.id, { ownerUserId: bob });
-  assert.equal((await db.agent.findUnique({ where: { id: agent.id } }))?.ownerUserId, bob);
-  await assert.rejects(
-    () => updateAgent(agent.id, { ownerUserId: mallory }),
-    (e: unknown) => e instanceof HttpError && e.status === 422,
-  );
-  await updateAgent(agent.id, { ownerUserId: null });
-  assert.equal((await db.agent.findUnique({ where: { id: agent.id } }))?.ownerUserId, null);
+test("a manager can't get a key that acts as someone else", async () => {
+  const forbidden = (e: unknown) => e instanceof HttpError && e.status === 403;
+  const owner = { id: alice, role: "owner" };
+  const admin = { id: adam, role: "admin" };
+  const { agent } = await createAgent(wsId, { name: "Admin's bot", kind: "custom" }, admin);
+  assert.equal(agent.ownerUserId, adam); // workspace-wide would act as Alice
+  await assertHoldsAgentKey(agent.id, admin);
+  await assert.rejects(() => assertHoldsAgentKey(agent.id, owner), forbidden);
+  await assert.rejects(() => updateAgent(agent.id, { ownerUserId: bob }, admin), forbidden);
+  await assert.rejects(() => updateAgent(agent.id, { ownerUserId: null }, admin), forbidden);
+  await updateAgent(agent.id, { name: "Renamed" }, owner); // managing it is fine
+
+  await updateAgent(agent.id, { ownerUserId: null }, owner);
+  await assertHoldsAgentKey(agent.id, owner); // workspace-wide acts for the workspace's owner
+  await assert.rejects(() => assertHoldsAgentKey(agent.id, admin), forbidden);
 });
 
 test("assertAgentBoardAccess: 404 outside the owner's boards", async () => {

@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { HttpError } from "@/lib/api";
 import { boardWhereForContext, assertTicketAccess } from "@/lib/authz";
 import { htmlToPlainText } from "@/lib/utils";
+import { agentBoardWhere, agentNoteScope, assertAgentTicketAccess } from "@/lib/access";
+import type { Agent, Prisma } from "@/generated/prisma";
 import type { Context } from "@/lib/auth";
 
 /** How long soft-deleted notes & tickets are kept before being purged for good. */
@@ -23,65 +25,21 @@ export type TrashList = {
   tickets: { id: string; title: string; number: number | null; board: string; boardSlug: string; deletedAt: string }[];
 };
 
-/** Recently-deleted notes (the user's) and tickets (boards they can access). */
-export async function listTrash(ctx: Context): Promise<TrashList> {
-  await purgeExpiredTrash(); // opportunistic cleanup — no cron needed
+/** What sits in the trash; pass null to leave notes or tickets out. */
+async function trashWhere(notesOf: Prisma.NoteWhereInput | null, board: Prisma.BoardWhereInput | null): Promise<TrashList> {
+  await purgeExpiredTrash(); // opportunistic cleanup, no cron needed
   const since = cutoff();
   const [notes, tickets] = await Promise.all([
-    db.note.findMany({
-      where: { userId: ctx.user.id, deletedAt: { gte: since } },
-      orderBy: { deletedAt: "desc" },
-      select: { id: true, body: true, deletedAt: true },
-    }),
-    db.ticket.findMany({
-      where: { board: boardWhereForContext(ctx), deletedAt: { gte: since } },
-      orderBy: { deletedAt: "desc" },
-      select: { id: true, title: true, number: true, deletedAt: true, board: { select: { name: true, slug: true } } },
-    }),
-  ]);
-  return {
-    notes: notes.map((n) => ({
-      id: n.id,
-      body: htmlToPlainText(n.body).slice(0, 200),
-      deletedAt: n.deletedAt!.toISOString(),
-    })),
-    tickets: tickets.map((t) => ({
-      id: t.id,
-      title: t.title,
-      number: t.number,
-      board: t.board.name,
-      boardSlug: t.board.slug,
-      deletedAt: t.deletedAt!.toISOString(),
-    })),
-  };
-}
-
-async function ownNote(ctx: Context, id: string) {
-  const n = await db.note.findUnique({ where: { id }, select: { userId: true } });
-  if (!n || n.userId !== ctx.user.id) throw new HttpError(404, "Note not found");
-}
-
-// ── agent API (workspace-scoped) ─────────────────────────────────────────────
-// Agents see the whole workspace's trash: notes owned by any member, tickets on
-// any of the workspace's boards. Restore only — permanent purge stays human-only.
-
-export async function listTrashForWorkspace(
-  workspaceId: string,
-  include: { notes: boolean; tickets: boolean },
-): Promise<TrashList> {
-  await purgeExpiredTrash(); // opportunistic cleanup — no cron needed
-  const since = cutoff();
-  const [notes, tickets] = await Promise.all([
-    include.notes
+    notesOf
       ? db.note.findMany({
-          where: { user: { workspaces: { some: { workspaceId } } }, deletedAt: { gte: since } },
+          where: { ...notesOf, deletedAt: { gte: since } },
           orderBy: { deletedAt: "desc" },
           select: { id: true, body: true, deletedAt: true },
         })
       : [],
-    include.tickets
+    board
       ? db.ticket.findMany({
-          where: { board: { workspaceId }, deletedAt: { gte: since } },
+          where: { board, deletedAt: { gte: since } },
           orderBy: { deletedAt: "desc" },
           select: { id: true, title: true, number: true, deletedAt: true, board: { select: { name: true, slug: true } } },
         })
@@ -104,23 +62,39 @@ export async function listTrashForWorkspace(
   };
 }
 
-export async function restoreNoteInWorkspace(workspaceId: string, id: string) {
+/** Recently-deleted notes (the user's) and tickets (boards they can access). */
+export const listTrash = (ctx: Context) => trashWhere({ userId: ctx.user.id }, boardWhereForContext(ctx));
+
+async function ownNote(ctx: Context, id: string) {
+  const n = await db.note.findUnique({ where: { id }, select: { userId: true } });
+  if (!n || n.userId !== ctx.user.id) throw new HttpError(404, "Note not found");
+}
+
+// ── agent API ────────────────────────────────────────────────────────────────
+// The same reach as everywhere else in the agent API: an owned agent gets its
+// owner's notes and boards, a workspace-wide one the whole workspace. Restore
+// only; permanent purge stays human-only.
+
+export async function listTrashForAgent(agent: Agent, include: { notes: boolean; tickets: boolean }) {
+  const userId = await agentNoteScope(agent);
+  const notesOf = userId ? { userId } : { user: { workspaces: { some: { workspaceId: agent.workspaceId } } } };
+  return trashWhere(include.notes ? notesOf : null, include.tickets ? await agentBoardWhere(agent) : null);
+}
+
+export async function restoreNoteForAgent(agent: Agent, id: string) {
   const n = await db.note.findUnique({ where: { id }, select: { userId: true, deletedAt: true } });
-  if (!n) throw new HttpError(404, "Note not found");
-  const member = await db.workspaceMember.findFirst({ where: { workspaceId, userId: n.userId }, select: { id: true } });
+  const scope = await agentNoteScope(agent);
+  if (!n || (scope && n.userId !== scope)) throw new HttpError(404, "Note not found");
+  const member = await db.workspaceMember.findFirst({ where: { workspaceId: agent.workspaceId, userId: n.userId }, select: { id: true } });
   if (!member) throw new HttpError(404, "Note not found");
   if (!n.deletedAt) throw new HttpError(422, "Note is not in the trash", "not_deleted");
   await db.note.update({ where: { id }, data: { deletedAt: null } });
 }
 
-export async function restoreTicketInWorkspace(workspaceId: string, id: string) {
-  const t = await db.ticket.findUnique({
-    where: { id },
-    select: { deletedAt: true, board: { select: { workspaceId: true } } },
-  });
-  if (!t || t.board.workspaceId !== workspaceId) throw new HttpError(404, "Ticket not found");
-  if (!t.deletedAt) throw new HttpError(422, "Ticket is not in the trash", "not_deleted");
-  await db.ticket.update({ where: { id }, data: { deletedAt: null } });
+export async function restoreTicketForAgent(agent: Agent, id: string) {
+  await assertAgentTicketAccess(agent, id, true, true);
+  const restored = await db.ticket.updateMany({ where: { id, deletedAt: { not: null } }, data: { deletedAt: null } });
+  if (!restored.count) throw new HttpError(422, "Ticket is not in the trash", "not_deleted");
 }
 
 export async function restoreNote(ctx: Context, id: string) {

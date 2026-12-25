@@ -48,9 +48,14 @@ export const POST = handler(async (req: Request) => {
     );
   }
 
+  // Adding someone who is already here must not demote them, and never the owner.
+  const current = await db.workspaceMember.findUnique({
+    where: { workspaceId_userId: { workspaceId: agent.workspaceId, userId: user.id } },
+    select: { role: true },
+  });
   await db.workspaceMember.upsert({
     where: { workspaceId_userId: { workspaceId: agent.workspaceId, userId: user.id } },
-    update: { role: input.role ?? "member" },
+    update: input.role && current?.role !== "owner" ? { role: input.role } : {},
     create: { workspaceId: agent.workspaceId, userId: user.id, role: input.role ?? "member" },
   });
 

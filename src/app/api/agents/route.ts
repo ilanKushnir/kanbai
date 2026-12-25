@@ -19,6 +19,6 @@ export const POST = handler(async (req: Request) => {
   const ctx = await getCurrentContext();
   assertManager(ctx);
   const input = parse(createAgentSchema, await readJson(req));
-  const result = await createAgent(ctx.workspace.id, input);
+  const result = await createAgent(ctx.workspace.id, input, { id: ctx.user.id, role: ctx.role });
   return created(result);
 });

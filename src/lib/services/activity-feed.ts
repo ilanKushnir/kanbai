@@ -128,9 +128,13 @@ export async function listActivity(input: ListActivityInput): Promise<ActivityIt
     const meta = parseMeta(r.meta);
     const noteId = typeof meta.noteId === "string" ? meta.noteId : null;
     const note = noteId ? noteById.get(noteId) : undefined;
-    // A board-less row that names a note belonging to another workspace's user is not ours.
-    if (!r.boardId && note && !memberIds.has(note.userId)) continue;
-    if (input.noteUserId && !r.boardId && (note ? note.userId : meta.userId ?? input.noteUserId) !== input.noteUserId) continue;
+    // Board-less rows come from every workspace, so each must prove whose it is:
+    // a note row its owner, a member row its workspace. Unknown means hidden.
+    if (!r.boardId && r.action.startsWith("note.")) {
+      const owner = note?.userId ?? meta.userId;
+      if (typeof owner !== "string" || !memberIds.has(owner)) continue;
+      if (input.noteUserId && owner !== input.noteUserId) continue;
+    } else if (!r.boardId && meta.workspaceId !== input.workspaceId) continue;
     const t = r.ticketId ? ticketById.get(r.ticketId) : undefined;
 
     const item: ActivityItem = {

@@ -20,11 +20,11 @@ export const POST = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const input = parse(moveTicketSchema, await readJson(req));
     const ticket = await db.ticket.findUniqueOrThrow({ where: { id: ticketId }, select: { boardId: true } });
     if (input.boardId && input.boardId !== ticket.boardId) {
-      await assertAgentBoardAccess(agent, input.boardId);
+      await assertAgentBoardAccess(agent, input.boardId, true);
       const moved = await transferTicket(ticketId, input.boardId, input, { type: "agent", id: agent.id, name: agent.name });
       return ok({ ticket: moved });
     }

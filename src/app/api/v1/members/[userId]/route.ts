@@ -57,7 +57,7 @@ export const PATCH = handler(async (req: Request, { params }: Ctx) => {
   await logActivity({
     actor: { type: "agent", id: agent.id, name: agent.name },
     action: "member.updated",
-    meta: { userId, fields: Object.keys(input) },
+    meta: { workspaceId: agent.workspaceId, userId, fields: Object.keys(input) },
   });
   return ok({ ok: true });
 });
@@ -83,7 +83,7 @@ export const DELETE = handler(async (req: Request, { params }: Ctx) => {
   await logActivity({
     actor: { type: "agent", id: agent.id, name: agent.name },
     action: "member.removed",
-    meta: { userId },
+    meta: { workspaceId: agent.workspaceId, userId },
   });
   return ok({ ok: true, removed: { userId }, note: "Membership only — the account and its data are untouched." });
 });

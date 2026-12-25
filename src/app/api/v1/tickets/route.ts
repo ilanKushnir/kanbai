@@ -101,7 +101,7 @@ export const POST = handler(async (req: Request) => {
   const agent = await requireAgent(req);
   requireScope(agent, "tickets:write");
   const input = parse(createTicketV1Schema, await readJson(req));
-  await assertAgentBoardAccess(agent, input.boardId);
+  await assertAgentBoardAccess(agent, input.boardId, true);
   // The board may be one shared with the agent's owner from another workspace.
   const workspaceId = await boardWorkspaceId(input.boardId);
   // Snapshot before ANY write this session — including the label find-or-create

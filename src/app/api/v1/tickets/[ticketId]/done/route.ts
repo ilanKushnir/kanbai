@@ -18,7 +18,7 @@ export const POST = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const body = parse(doneV1Schema, await req.json().catch(() => undefined));
     const ticket = await moveTicketToDone(ticketId, { type: "agent", id: agent.id, name: agent.name }, { completeSubtasks: body?.completeSubtasks ?? true });
     return ok({ ticket });

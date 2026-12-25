@@ -1,7 +1,7 @@
 import { handler, ok } from "@/lib/api";
 import { getCurrentContext, assertManager } from "@/lib/auth";
 import { assertAgentInWorkspace } from "@/lib/access";
-import { rotateApiKey } from "@/lib/services/agents";
+import { assertHoldsAgentKey, rotateApiKey } from "@/lib/services/agents";
 
 export const POST = handler(
   async (_req: Request, { params }: { params: Promise<{ agentId: string }> }) => {
@@ -9,6 +9,7 @@ export const POST = handler(
     assertManager(ctx);
     const { agentId } = await params;
     await assertAgentInWorkspace(agentId, ctx.workspace.id);
+    await assertHoldsAgentKey(agentId, { id: ctx.user.id, role: ctx.role });
     const result = await rotateApiKey(agentId);
     return ok(result);
   },

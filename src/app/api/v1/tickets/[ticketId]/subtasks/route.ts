@@ -28,7 +28,7 @@ export const POST = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     // One ({ title }) or several at once ({ titles: [...] }).
     const { title, titles } = parse(createSubtaskSchema, await readJson(req));
     const actor = { type: "agent" as const, id: agent.id, name: agent.name };

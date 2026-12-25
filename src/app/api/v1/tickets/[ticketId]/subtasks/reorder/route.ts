@@ -12,7 +12,7 @@ export const POST = handler(
     const agent = await requireAgent(req);
     requireScope(agent, "tickets:write");
     const { ticketId } = await params;
-    await assertAgentTicketAccess(agent, ticketId);
+    await assertAgentTicketAccess(agent, ticketId, true);
     const { orderedIds } = parse(reorderSubtasksSchema, await readJson(req));
     const result = await reorderSubtasks(ticketId, orderedIds, { type: "agent", id: agent.id, name: agent.name });
     return ok(result);

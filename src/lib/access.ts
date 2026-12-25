@@ -47,18 +47,16 @@ export async function agentHasManagerAuthority(agent: AgentPrincipal): Promise<b
 }
 
 /**
- * For per-user private data (notes): the single userId an owned, non-manager
- * agent is confined to, or null meaning "the whole workspace" (no owner, or an
- * owner with manager authority). Mirrors the board cap for notes, which are
- * strictly per-user-private in the session model.
+ * Whose notes an agent may touch: its owner's only, whatever the owner's role
+ * (a manager can't read other people's notes in the app either), or null
+ * meaning "the whole workspace" for a workspace-wide agent.
  */
 export async function agentNoteScope(agent: AgentPrincipal): Promise<string | null> {
-  if (!agent.ownerUserId) return null;
-  return (await agentHasManagerAuthority(agent)) ? null : agent.ownerUserId;
+  return agent.ownerUserId ?? null;
 }
 
-/** Prisma `where` fragment limiting boards to the agent's effective access. */
-export async function agentBoardWhere(agent: AgentPrincipal): Promise<Prisma.BoardWhereInput> {
+/** Prisma `where` fragment limiting boards to the agent's effective access (`write`: only those it may change). */
+export async function agentBoardWhere(agent: AgentPrincipal, write = false): Promise<Prisma.BoardWhereInput> {
   const personId = await agentPersonId(agent);
   const memberships = personId
     ? await db.workspaceMember.findMany({ where: { userId: personId }, select: { workspaceId: true, role: true } })
@@ -66,7 +64,7 @@ export async function agentBoardWhere(agent: AgentPrincipal): Promise<Prisma.Boa
   const reach = (m: { workspaceId: string; role: string }): Prisma.BoardWhereInput =>
     m.role === "owner" || m.role === "admin"
       ? { workspaceId: m.workspaceId }
-      : { workspaceId: m.workspaceId, access: { some: { userId: personId! } } };
+      : { workspaceId: m.workspaceId, access: { some: { userId: personId!, ...(write ? { level: "edit" } : {}) } } };
   if (!agent.ownerUserId) {
     // Workspace-wide: its whole workspace, plus what's shared with the workspace owner elsewhere.
     return {
@@ -78,10 +76,24 @@ export async function agentBoardWhere(agent: AgentPrincipal): Promise<Prisma.Boa
   return { OR: memberships.map(reach) };
 }
 
-/** Board must be within the agent's effective access (404 otherwise — don't leak existence). */
-export async function assertAgentBoardAccess(agent: AgentPrincipal, boardId: string) {
-  const hit = await db.board.findFirst({ where: { AND: [{ id: boardId }, await agentBoardWhere(agent)] }, select: { id: true } });
-  if (!hit) throw new HttpError(404, "Board not found");
+/**
+ * Board must be within the agent's effective access (404 otherwise, so ids
+ * don't leak). `write` also needs edit access, like the person has in the app.
+ */
+export async function assertAgentBoardAccess(agent: AgentPrincipal, boardId: string, write = false) {
+  const reaches = async (forWrite: boolean) =>
+    !!(await db.board.findFirst({ where: { AND: [{ id: boardId }, await agentBoardWhere(agent, forWrite)] }, select: { id: true } }));
+  if (await reaches(write)) return;
+  if (write && (await reaches(false))) throw new HttpError(403, "You have view-only access to this board.", "view_only");
+  throw new HttpError(404, "Board not found");
+}
+
+/** The board's own shape (name, archive state, columns) can only be changed from its own workspace. */
+export async function assertAgentBoardStructure(agent: AgentPrincipal, boardId: string) {
+  await assertAgentBoardAccess(agent, boardId, true);
+  if ((await boardWorkspaceId(boardId)) !== agent.workspaceId) {
+    throw new HttpError(403, "This board is shared from another workspace; only its tickets can be changed.", "shared_board");
+  }
 }
 
 /** The workspaces whose people an agent's boards can involve (for resolving names). */
@@ -99,37 +111,16 @@ export async function boardWorkspaceId(boardId: string): Promise<string> {
   return board.workspaceId;
 }
 
-export async function assertAgentTicketAccess(agent: AgentPrincipal, ticketId: string) {
-  const ticket = await db.ticket.findUnique({ where: { id: ticketId }, select: { boardId: true } });
-  if (!ticket) throw new HttpError(404, "Ticket not found");
+/** A deleted ticket is gone for agents until it is restored from the trash (`inTrash`). */
+export async function assertAgentTicketAccess(agent: AgentPrincipal, ticketId: string, write = false, inTrash = false) {
+  const ticket = await db.ticket.findUnique({ where: { id: ticketId }, select: { boardId: true, deletedAt: true } });
+  if (!ticket || (ticket.deletedAt && !inTrash)) throw new HttpError(404, "Ticket not found");
   try {
-    await assertAgentBoardAccess(agent, ticket.boardId);
-  } catch {
+    await assertAgentBoardAccess(agent, ticket.boardId, write);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 403) throw e;
     throw new HttpError(404, "Ticket not found");
   }
-}
-
-export async function assertAgentColumnAccess(agent: AgentPrincipal, columnId: string) {
-  const col = await db.column.findUnique({ where: { id: columnId }, select: { boardId: true } });
-  if (!col) throw new HttpError(404, "Column not found");
-  try {
-    await assertAgentBoardAccess(agent, col.boardId);
-  } catch {
-    throw new HttpError(404, "Column not found");
-  }
-}
-
-export async function assertBoardInWorkspace(boardId: string, workspaceId: string) {
-  const board = await db.board.findUnique({ where: { id: boardId }, select: { workspaceId: true } });
-  if (!board || board.workspaceId !== workspaceId) throw new HttpError(404, "Board not found");
-}
-
-export async function assertTicketInWorkspace(ticketId: string, workspaceId: string) {
-  const ticket = await db.ticket.findUnique({
-    where: { id: ticketId },
-    select: { board: { select: { workspaceId: true } } },
-  });
-  if (!ticket || ticket.board.workspaceId !== workspaceId) throw new HttpError(404, "Ticket not found");
 }
 
 export async function assertAgentInWorkspace(agentId: string, workspaceId: string) {
@@ -137,25 +128,8 @@ export async function assertAgentInWorkspace(agentId: string, workspaceId: strin
   if (!agent || agent.workspaceId !== workspaceId) throw new HttpError(404, "Agent not found");
 }
 
-export async function assertColumnInWorkspace(columnId: string, workspaceId: string) {
-  const col = await db.column.findUnique({
-    where: { id: columnId },
-    select: { board: { select: { workspaceId: true } } },
-  });
-  if (!col || col.board.workspaceId !== workspaceId) throw new HttpError(404, "Column not found");
-}
-
-/**
- * The column must both live in the agent's workspace AND belong to the named
- * board — guards the nested `/boards/{boardId}/columns/{columnId}` route so a
- * caller can't patch a column on a board they didn't address.
- */
-export async function assertColumnInBoard(columnId: string, boardId: string, workspaceId: string) {
-  const col = await db.column.findUnique({
-    where: { id: columnId },
-    select: { boardId: true, board: { select: { workspaceId: true } } },
-  });
-  if (!col || col.board.workspaceId !== workspaceId || col.boardId !== boardId) {
-    throw new HttpError(404, "Column not found");
-  }
+/** The column must belong to the board the caller addressed (and was checked against). */
+export async function assertColumnInBoard(columnId: string, boardId: string) {
+  const col = await db.column.findUnique({ where: { id: columnId }, select: { boardId: true } });
+  if (col?.boardId !== boardId) throw new HttpError(404, "Column not found");
 }

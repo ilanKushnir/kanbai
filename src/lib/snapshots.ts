@@ -58,8 +58,6 @@ type SnapBoard = {
   icon: string;
   position: number;
   archived: boolean;
-  isPublic: boolean;
-  publicId: string | null;
   createdAt: string;
   labels: { id: string; name: string; color: string }[];
   columns: {
@@ -106,8 +104,6 @@ export async function captureWorkspaceBoards(workspaceId: string): Promise<{ boa
       icon: b.icon,
       position: b.position,
       archived: b.archived,
-      isPublic: b.isPublic,
-      publicId: b.publicId,
       createdAt: b.createdAt.toISOString(),
       labels: b.labels.map((l) => ({ id: l.id, name: l.name, color: l.color })),
       columns: b.columns.map((c) => ({
@@ -272,191 +268,132 @@ export async function deleteSnapshot(snapshotId: string, workspaceId: string) {
 }
 
 /**
- * Restore a workspace's boards to a snapshot. Boards present in the snapshot are
- * rebuilt to match it (preserving ids so note→ticket links survive); boards
- * created after the snapshot are left untouched. Takes a pre-restore snapshot
- * first so the restore itself is undoable.
+ * Restore a workspace's boards to a snapshot. Boards in the snapshot are put
+ * back as they were (same ids, so note→ticket links survive); boards created
+ * since are left alone, and so is the trash. A pre-restore snapshot comes
+ * first, so the restore itself can be undone.
  */
 export async function restoreSnapshot(snapshotId: string, workspaceId: string) {
   const snap = await db.snapshot.findUnique({ where: { id: snapshotId } });
   if (!snap || snap.workspaceId !== workspaceId) throw new HttpError(404, "Snapshot not found");
 
-  // Safety net: capture current state before we overwrite it, and close any agent session.
-  await createSnapshot(workspaceId, { kind: "pre_restore", reason: "Before restoring a snapshot" });
-  await markManualAction(workspaceId);
-
-  let payload: { boards: SnapBoard[] };
+  let boards: SnapBoard[];
   try {
-    payload = JSON.parse(snap.payload);
+    boards = JSON.parse(snap.payload).boards;
   } catch {
     throw new HttpError(422, "Snapshot payload is corrupt");
   }
 
-  // Do all reads/sanitization first, then apply every board's writes in ONE
-  // transaction — so a failure on any board rolls the whole restore back to the
-  // pre-restore state rather than leaving the workspace half-restored.
-  const ops: Prisma.PrismaPromise<unknown>[] = [];
-  for (const b of payload.boards) {
-    ops.push(...(await buildBoardRestoreOps(workspaceId, b)));
-  }
-  await db.$transaction(ops);
+  // Safety net: capture current state before we overwrite it, and close any agent session.
+  await createSnapshot(workspaceId, { kind: "pre_restore", reason: "Before restoring a snapshot" });
+  await markManualAction(workspaceId);
+
+  // One transaction for every board: a failure anywhere leaves everything as it was.
+  await db.$transaction(await buildRestoreOps(workspaceId, boards));
   return snap;
 }
 
-async function buildBoardRestoreOps(workspaceId: string, b: SnapBoard): Promise<Prisma.PrismaPromise<unknown>[]> {
-  // Sanitize references that may no longer be valid so re-creating rows can't
-  // violate a foreign key or a unique constraint and abort the transaction.
-  const userRefs = new Set<string>();
-  const agentRefs = new Set<string>();
-  const noteRefs = new Set<string>();
-  for (const t of b.tickets) {
-    if (t.assigneeUserId) userRefs.add(t.assigneeUserId);
-    for (const uid of t.assigneeUserIds ?? []) userRefs.add(uid);
-    if (t.createdById) userRefs.add(t.createdById);
-    if (t.assigneeAgentId) agentRefs.add(t.assigneeAgentId);
-    if (t.sourceNoteId) noteRefs.add(t.sourceNoteId);
-  }
-  const [users, agents, notes, claimed, slugClash] = await Promise.all([
-    userRefs.size ? db.user.findMany({ where: { id: { in: [...userRefs] } }, select: { id: true } }) : Promise.resolve([]),
-    agentRefs.size ? db.agent.findMany({ where: { id: { in: [...agentRefs] } }, select: { id: true } }) : Promise.resolve([]),
-    noteRefs.size ? db.note.findMany({ where: { id: { in: [...noteRefs] } }, select: { id: true } }) : Promise.resolve([]),
-    // Source notes already claimed by a surviving ticket on a DIFFERENT board
-    // (sourceNoteId is globally @unique) — re-using them here would conflict.
-    noteRefs.size
-      ? db.ticket.findMany({
-          where: { sourceNoteId: { in: [...noteRefs] }, boardId: { not: b.id } },
-          select: { sourceNoteId: true },
-        })
-      : Promise.resolve([]),
-    // Another board grabbing this board's slug while it was gone (workspaceId+slug @unique).
-    db.board.findFirst({ where: { workspaceId, slug: b.slug, id: { not: b.id } }, select: { id: true } }),
+async function buildRestoreOps(workspaceId: string, boards: SnapBoard[]): Promise<Prisma.PrismaPromise<unknown>[]> {
+  const tickets = boards.flatMap((b) => b.tickets);
+  const boardIds = boards.map((b) => b.id);
+  const snapTicketIds = new Set(tickets.map((t) => t.id));
+
+  // Everything the snapshot may point at that could be gone by now, plus who
+  // holds each source note (sourceNoteId is unique across all boards).
+  const [users, agents, notes, current, otherBoards] = await Promise.all([
+    db.user.findMany({ select: { id: true } }),
+    db.agent.findMany({ where: { workspaceId }, select: { id: true } }),
+    db.note.findMany({ where: { id: { in: tickets.flatMap((t) => t.sourceNoteId ?? []) } }, select: { id: true } }),
+    db.ticket.findMany({ where: { board: { workspaceId } }, select: { id: true, boardId: true, deletedAt: true, sourceNoteId: true } }),
+    db.board.findMany({ where: { workspaceId, id: { notIn: boardIds } }, select: { slug: true } }),
   ]);
-  const validUsers = new Set(users.map((u) => u.id));
-  const validAgents = new Set(agents.map((a) => a.id));
-  const validNotes = new Set(notes.map((n) => n.id));
-  const claimedNotes = new Set(claimed.map((c) => c.sourceNoteId));
-  const slug = slugClash ? `${b.slug}-r${shortId(4)}` : b.slug;
+  const userIds = new Set(users.map((u) => u.id));
+  const agentIds = new Set(agents.map((a) => a.id));
+  const noteIds = new Set(notes.map((n) => n.id));
+  const takenSlugs = new Set(otherBoards.map((b) => b.slug));
+
+  // Replaced: whatever the snapshot recreates, wherever it sits now (moved to
+  // another board, or in the trash), and tickets added to its boards since.
+  // Other trashed tickets stay in the trash.
+  const replaced = current.filter((t) => snapTicketIds.has(t.id) || (boardIds.includes(t.boardId) && !t.deletedAt));
+  const replacedIds = new Set(replaced.map((t) => t.id));
+  const heldNotes = new Set(current.filter((t) => !replacedIds.has(t.id)).map((t) => t.sourceNoteId));
+  const sourceNote = (t: SnapTicket) =>
+    t.sourceNoteId && noteIds.has(t.sourceNoteId) && !heldNotes.has(t.sourceNoteId) ? t.sourceNoteId : null;
+  const linkedNotes = tickets.flatMap((t) => sourceNote(t) ?? []);
+  const freedNotes = replaced.flatMap((t) => t.sourceNoteId ?? []).filter((id) => !linkedNotes.includes(id));
 
   return [
-    // Ensure the board row exists with the snapshot's metadata (update keeps the
-    // existing slug; create uses the de-conflicted slug).
-    db.board.upsert({
-      where: { id: b.id },
-      update: {
-        name: b.name,
-        description: b.description,
-        color: b.color,
-        icon: b.icon,
-        position: b.position,
-        archived: b.archived,
-        isPublic: b.isPublic,
-        publicId: b.publicId,
-      },
-      create: {
-        id: b.id,
-        workspaceId,
-        name: b.name,
-        slug,
-        description: b.description,
-        color: b.color,
-        icon: b.icon,
-        position: b.position,
-        archived: b.archived,
-        isPublic: b.isPublic,
-        publicId: b.publicId,
-        createdAt: new Date(b.createdAt),
-      },
-    }),
-    // Wipe current content (cascades tickets → ticketLabels/comments).
-    db.column.deleteMany({ where: { boardId: b.id } }),
-    db.label.deleteMany({ where: { boardId: b.id } }),
-    // Recreate labels, then columns, then tickets, then ticket-labels, then comments.
-    ...b.labels.map((l) => db.label.create({ data: { id: l.id, boardId: b.id, name: l.name, color: l.color } })),
-    ...b.columns.map((c) =>
-      db.column.create({
-        data: {
-          id: c.id,
-          boardId: b.id,
-          name: c.name,
-          position: c.position,
-          wipLimit: c.wipLimit,
-          isDone: c.isDone,
-          // Older snapshots predate stage/subStates — restore them as unset.
-          stage: c.stage ?? null,
-          subStates: c.subStates ?? null,
-        },
-      }),
-    ),
-    ...b.tickets.map((t) => {
-      // Multi-assign rows: pre-multi-assign snapshots fall back to the single
-      // legacy pair; either way only still-existing users are recreated.
-      const assigneeUserIds = (
-        t.assigneeUserIds ?? (t.assigneeType === "user" && t.assigneeUserId ? [t.assigneeUserId] : [])
-      ).filter((uid) => validUsers.has(uid));
-      return db.ticket.create({
-        data: {
-          id: t.id,
-          boardId: b.id,
-          columnId: t.columnId,
-          number: t.number,
-          title: t.title,
-          description: t.description,
-          position: t.position,
-          priority: t.priority,
-          subState: t.subState ?? null,
-          dueDate: t.dueDate ? new Date(t.dueDate) : null,
-          completedAt: t.completedAt ? new Date(t.completedAt) : null,
-          assigneeType: t.assigneeType,
-          assigneeUserId: t.assigneeUserId && validUsers.has(t.assigneeUserId) ? t.assigneeUserId : null,
-          assignees: assigneeUserIds.length
-            ? { create: assigneeUserIds.map((userId, position) => ({ userId, position })) }
-            : undefined,
-          assigneeAgentId: t.assigneeAgentId && validAgents.has(t.assigneeAgentId) ? t.assigneeAgentId : null,
-          createdByType: t.createdByType,
-          createdById: t.createdById && validUsers.has(t.createdById) ? t.createdById : null,
-          sourceNoteId:
-            t.sourceNoteId && validNotes.has(t.sourceNoteId) && !claimedNotes.has(t.sourceNoteId)
-              ? t.sourceNoteId
-              : null,
-          createdAt: new Date(t.createdAt),
-        },
-      });
-    }),
-    ...b.tickets.flatMap((t) =>
-      t.labelIds
-        .filter((lid) => b.labels.some((l) => l.id === lid))
-        .map((labelId) => db.ticketLabel.create({ data: { ticketId: t.id, labelId } })),
-    ),
-    ...b.tickets.flatMap((t) =>
-      (t.subtasks ?? []).map((s) =>
-        db.subtask.create({
-          data: {
-            id: s.id,
-            ticketId: t.id,
-            title: s.title,
-            completed: s.completed,
-            position: s.position,
-            createdByType: s.createdByType,
-            createdById: s.createdById,
-            createdAt: new Date(s.createdAt),
-          },
+    // Cascades to labels, assignees, subtasks and comments; all are recreated below.
+    ...replaced.map((t) => db.ticket.delete({ where: { id: t.id } })),
+    // A task filed as a ticket is a task again once that ticket is gone, and the other way round.
+    db.note.updateMany({ where: { id: { in: freedNotes }, status: "sorted" }, data: { status: "inbox" } }),
+    db.note.updateMany({ where: { id: { in: linkedNotes }, status: "inbox" }, data: { status: "sorted" } }),
+    ...boards.flatMap((b) => {
+      const meta = { name: b.name, description: b.description, color: b.color, icon: b.icon, position: b.position, archived: b.archived };
+      const slug = takenSlugs.has(b.slug) ? `${b.slug}-r${shortId(4)}` : b.slug;
+      const columnIds = b.columns.map((c) => c.id);
+      const labelIds = b.labels.map((l) => l.id);
+      return [
+        // The public link is left as it is: a restore must never re-publish a board.
+        db.board.upsert({
+          where: { id: b.id },
+          update: meta,
+          create: { id: b.id, workspaceId, slug, createdAt: new Date(b.createdAt), ...meta },
         }),
-      ),
-    ),
-    ...b.tickets.flatMap((t) =>
-      t.comments.map((c) =>
-        db.comment.create({
-          data: {
-            id: c.id,
-            ticketId: t.id,
-            authorType: c.authorType,
-            authorId: c.authorId,
-            authorName: c.authorName,
-            body: c.body,
-            createdAt: new Date(c.createdAt),
-          },
+        ...b.labels.map((l) =>
+          db.label.upsert({
+            where: { id: l.id },
+            update: { name: l.name, color: l.color },
+            create: { id: l.id, boardId: b.id, name: l.name, color: l.color },
+          }),
+        ),
+        ...b.columns.map(({ id, ...c }) =>
+          db.column.upsert({ where: { id }, update: c, create: { id, boardId: b.id, ...c } }),
+        ),
+        // Trashed tickets are all that is left here. They keep a column to come
+        // back to, and give up a number the snapshot needs.
+        ...(columnIds.length
+          ? [db.ticket.updateMany({ where: { boardId: b.id, columnId: { notIn: columnIds } }, data: { columnId: columnIds[0] } })]
+          : []),
+        db.ticket.updateMany({
+          where: { boardId: b.id, number: { in: b.tickets.flatMap((t) => t.number ?? []) } },
+          data: { number: null },
         }),
-      ),
-    ),
+        db.column.deleteMany({ where: { boardId: b.id, id: { notIn: columnIds } } }),
+        db.label.deleteMany({ where: { boardId: b.id, id: { notIn: labelIds } } }),
+        ...b.tickets.map((t) => {
+          // Snapshots from before multi-assign carry only the single person.
+          const people = (t.assigneeUserIds ?? (t.assigneeUserId ? [t.assigneeUserId] : [])).filter((id) => userIds.has(id));
+          const toAgent = t.assigneeType === "agent" && t.assigneeAgentId && agentIds.has(t.assigneeAgentId);
+          return db.ticket.create({
+            data: {
+              id: t.id,
+              boardId: b.id,
+              columnId: t.columnId,
+              number: t.number,
+              title: t.title,
+              description: t.description,
+              position: t.position,
+              priority: t.priority,
+              subState: t.subState ?? null,
+              dueDate: t.dueDate ? new Date(t.dueDate) : null,
+              completedAt: t.completedAt ? new Date(t.completedAt) : null,
+              assigneeType: toAgent ? "agent" : people.length ? "user" : null,
+              assigneeUserId: toAgent ? null : people[0] ?? null,
+              assigneeAgentId: toAgent ? t.assigneeAgentId : null,
+              assignees: { create: (toAgent ? [] : people).map((userId, position) => ({ userId, position })) },
+              createdByType: t.createdByType,
+              createdById: t.createdById && userIds.has(t.createdById) ? t.createdById : null,
+              sourceNoteId: sourceNote(t),
+              createdAt: new Date(t.createdAt),
+              labels: { create: t.labelIds.filter((id) => labelIds.includes(id)).map((labelId) => ({ labelId })) },
+              subtasks: { create: (t.subtasks ?? []).map((s) => ({ ...s, createdAt: new Date(s.createdAt) })) },
+              comments: { create: t.comments.map((c) => ({ ...c, createdAt: new Date(c.createdAt) })) },
+            },
+          });
+        }),
+      ];
+    }),
   ];
 }
