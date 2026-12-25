@@ -178,7 +178,7 @@ function TrayItem({
     <div
       {...drag.source(item)}
       className={cn(
-        "group/tray flex cursor-grab items-center gap-1 rounded-xl border py-1.5 pe-1 ps-0.5 transition-[background-color,border-color,opacity]",
+        "group/tray flex cursor-grab flex-row-reverse items-center gap-1 rounded-xl border py-1.5 ps-1 pe-0.5 transition-[background-color,border-color,opacity]",
         picked ? "border-primary bg-primary-soft/60" : "border-transparent bg-surface-2/60 hover:border-border hover:bg-surface-2",
         lifted && "opacity-30",
       )}
@@ -186,11 +186,11 @@ function TrayItem({
       <GripVertical className="h-4 w-4 shrink-0 text-fg-subtle transition-colors group-hover/tray:text-fg-muted" aria-hidden />
       <div className="min-w-0 flex-1 py-0.5" dir={textDirection(title)}>
         {ticket ? (
-          <button type="button" onClick={() => onOpenTicket(ticket.id)} className="line-clamp-2 block w-full text-start text-[0.8125rem] leading-5 text-fg cursor-pointer hover:underline" title={title}>
+          <button type="button" onClick={() => onOpenTicket(ticket.id)} className="line-clamp-2 block w-full wrap-anywhere text-start text-[0.8125rem] leading-5 text-fg cursor-pointer hover:underline" title={title}>
             {title}
           </button>
         ) : (
-          <span className="line-clamp-2 text-[0.8125rem] leading-5 text-fg" title={title}>
+          <span className="line-clamp-2 wrap-anywhere text-[0.8125rem] leading-5 text-fg" title={title}>
             {title}
           </span>
         )}

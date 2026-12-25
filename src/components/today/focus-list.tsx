@@ -225,7 +225,8 @@ export function FocusList({
             type="button"
             onClick={() => setAdding(true)}
             aria-label="Add a task"
-            className="kb-focus-fab fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-fg transition-transform [@media(hover:hover)]:hover:scale-105 active:scale-[0.96] cursor-pointer md:right-8 md:bottom-8"
+            // On the left, so it never sits on the column of done marks.
+            className="kb-focus-fab fixed left-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-fg transition-transform [@media(hover:hover)]:hover:scale-105 active:scale-[0.96] cursor-pointer md:left-8 md:bottom-8"
           >
             <Plus className="h-6 w-6" strokeWidth={2.25} />
           </button>,

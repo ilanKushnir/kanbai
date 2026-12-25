@@ -100,7 +100,8 @@ export function SubtaskList({
   return (
     <div className={cn("grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.2,0,0,1)]", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")} inert={!open}>
       <div className="min-h-0 overflow-hidden">
-        <ul className="mt-1.5 mb-0.5 ms-0.5 space-y-px border-s border-border ps-2.5" data-no-drag>
+        {/* Laid out from the right, so the checks sit in one column under the task's own; each title keeps its language's side. */}
+        <ul dir="rtl" className="mt-1.5 mb-0.5 ms-0.5 space-y-px border-s border-border ps-2.5" data-no-drag>
           {items.map((s) => (
             <SubtaskRow key={s.id} item={s} onEdit={onEdit} readOnly={readOnly} />
           ))}
@@ -131,7 +132,7 @@ export function SubtaskList({
                     add();
                     setAdding(false);
                   }}
-                  className="min-w-0 flex-1 bg-transparent py-0.5 text-[0.875rem] text-fg placeholder:text-fg-subtle focus:outline-none focus-visible:outline-none"
+                  className="min-w-0 flex-1 bg-transparent py-0.5 text-[0.875rem] text-fg placeholder-shown:text-right placeholder:text-fg-subtle focus:outline-none focus-visible:outline-none"
                 />
               </li>
             ) : (

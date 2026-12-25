@@ -8,7 +8,7 @@ import {
   Clock3,
   CalendarDays,
   Flag,
-  MoreHorizontal,
+  Ellipsis,
   Trash2,
   ArrowUpRight,
   FolderInput,
@@ -41,9 +41,9 @@ const justCompleted = new Set<string>();
 const COMPLETE_HOLD_MS = 480;
 const COMPLETE_FOLD_MS = 280;
 
-/** A row's icon buttons: compact with a mouse, finger-sized on touch. */
-const ROW_ACTION =
-  "grid h-8 w-8 place-items-center rounded-md text-fg-subtle hover:bg-surface-3 hover:text-fg cursor-pointer aria-expanded:bg-surface-3 aria-expanded:text-fg max-md:h-10 max-md:w-9";
+/** Half of the rail: day on top, menu below. The touch area runs past the edges into the row's padding. */
+const RAIL_HALF =
+  "relative grid h-6 w-7 place-items-center text-fg-subtle transition-colors hover:bg-surface-3 hover:text-fg cursor-pointer aria-expanded:bg-surface-3 aria-expanded:text-fg max-md:h-6.5 max-md:w-8 after:absolute after:-inset-x-2";
 
 export function Row({
   item,
@@ -108,6 +108,7 @@ export function Row({
   const ownership = itemOwnership(item, meId);
   const board = ticket ? boards.find((b) => b.id === ticket.board.id) : undefined;
   const canAssign = !!ticket && !!onAssign && !!meId && !item.done;
+  const hasMenu = !quiet || !!note || !!step?.up || !!step?.down;
 
   // A server echo or undo that flips the item back resets the choreography.
   const [seenDone, setSeenDone] = React.useState(item.done);
@@ -168,7 +169,7 @@ export function Row({
     <Link
       href={`/today?ticket=${item.id}`}
       scroll={false}
-      className="kb-row-title line-clamp-2 block text-start text-[0.95rem] leading-6 text-fg hover:underline underline-offset-2 decoration-border-strong"
+      className="kb-row-title line-clamp-2 block wrap-anywhere text-start text-[0.95rem] leading-6 text-fg hover:underline underline-offset-2 decoration-border-strong"
       title={item.title}
     >
       <span className="kb-strike">{firstLine}</span>
@@ -180,7 +181,7 @@ export function Row({
         setDraft(item.title);
         setEditing(true);
       }}
-      className="kb-row-title line-clamp-2 block w-full text-start text-[0.95rem] leading-6 text-fg cursor-text"
+      className="kb-row-title line-clamp-2 block w-full wrap-anywhere text-start text-[0.95rem] leading-6 text-fg cursor-text"
       title={item.title}
     >
       <span className="kb-strike">{firstLine}</span>
@@ -194,13 +195,15 @@ export function Row({
     <div
       id={`task-${item.id}`}
       className={cn(
-        "group flex items-start gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70",
+        // Mirrored: done on the right, day and menu on the left, in every language.
+        "group flex flex-row-reverse items-start gap-2.5 rounded-xl py-2 ps-2 pe-3 transition-colors hover:bg-surface-2/70",
         item.done && "kb-row-done",
         highlight && "bg-primary-soft/50",
         phase !== "idle" && "is-completing",
         landed && "animate-row-in kb-row-landed",
       )}
     >
+      <div className="flex min-w-0 flex-1 flex-row-reverse items-start gap-3 self-center">
       <button
         type="button"
         onClick={check}
@@ -209,7 +212,7 @@ export function Row({
         aria-label={`Done: ${firstLine}`}
         data-checked={item.done || phase !== "idle"}
         data-no-drag
-        className="kb-check mt-1 cursor-pointer disabled:opacity-40"
+        className="kb-check mt-px cursor-pointer disabled:opacity-40"
       >
         <Check className="h-3.5 w-3.5" strokeWidth={3} />
       </button>
@@ -268,19 +271,26 @@ export function Row({
           </div>
         )}
       </div>
+      </div>
 
-      <div data-no-drag className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:opacity-100">
-        <DayPicker value={item.day} todayYmd={todayYmd} onChange={(d) => onReschedule(item, d)} align="end">
-          <button type="button" className={ROW_ACTION} aria-label={`Schedule “${firstLine}”`} title="Schedule">
-            <CalendarDays className="h-4 w-4" />
+      <div
+        data-no-drag
+        className={cn(
+          "shrink-0 divide-y divide-border rounded-lg bg-surface-2 ring-border transition-opacity group-hover:bg-surface group-hover:ring-1",
+          "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100",
+          hasMenu && "-my-1",
+        )}
+      >
+        <DayPicker value={item.day} todayYmd={todayYmd} onChange={(d) => onReschedule(item, d)}>
+          <button type="button" className={cn(RAIL_HALF, hasMenu ? "rounded-t-lg after:-top-2 after:bottom-0" : "rounded-lg after:-inset-y-2")} aria-label={`Schedule “${firstLine}”`} title="Schedule">
+            <CalendarDays className="h-[0.9375rem] w-[0.9375rem]" />
           </button>
         </DayPicker>
-        {(!quiet || note || step?.up || step?.down) && <Menu
-          align="end"
+        {hasMenu && <Menu
           contentClassName="w-52"
           trigger={
-            <button type="button" className={ROW_ACTION} aria-label={`More for “${firstLine}”`} title="More">
-              <MoreHorizontal className="h-4 w-4" />
+            <button type="button" className={cn(RAIL_HALF, "rounded-b-lg after:top-0 after:-bottom-2")} aria-label={`More for “${firstLine}”`} title="More">
+              <Ellipsis className="h-[0.9375rem] w-[0.9375rem]" strokeWidth={2.5} />
             </button>
           }
         >

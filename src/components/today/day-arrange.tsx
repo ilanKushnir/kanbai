@@ -327,7 +327,7 @@ export function ArrangeList({
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute top-3 -left-1 text-fg-subtle/60 opacity-0 transition-opacity group-hover/arr:opacity-100",
+            "pointer-events-none absolute top-3 -right-1 text-fg-subtle/60 opacity-0 transition-opacity group-hover/arr:opacity-100",
             split && "[@media(hover:none)]:opacity-60",
           )}
         >
@@ -372,9 +372,9 @@ export function ArrangeList({
       {drag &&
         createPortal(
           <div ref={(el) => { ghostRef.current = el; placeGhost(); }} className="pointer-events-none fixed top-0 left-0 z-[70]" style={{ width: Math.min(Math.max(drag.width, 220), 420) }}>
-            <div className="kb-drag-lift flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-lg">
+            <div className="kb-drag-lift flex flex-row-reverse items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-lg">
               <span className="h-[1.125rem] w-[1.125rem] shrink-0 rounded-full border-[1.5px] border-border-strong" />
-              <span className="truncate text-[0.95rem] text-fg" dir="auto">{drag.title}</span>
+              <span className="min-w-0 flex-1 truncate text-start text-[0.95rem] text-fg" dir="auto">{drag.title}</span>
             </div>
           </div>,
           document.body,

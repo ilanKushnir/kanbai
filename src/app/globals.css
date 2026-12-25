@@ -612,7 +612,7 @@ body {
 /* Done rows keep their native line-through; the drawn one is only the moment. */
 
 .kb-row-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.28s var(--ease-out-soft), opacity 0.2s ease; }
-.kb-row-wrap > * { min-height: 0; }
+.kb-row-wrap > * { min-height: 0; min-width: 0; }
 .kb-row-wrap.is-leaving { grid-template-rows: 0fr; opacity: 0; overflow: hidden; }
 
 @keyframes row-landed { 0% { background: color-mix(in oklab, var(--accent) 10%, transparent) } 100% { background: transparent } }

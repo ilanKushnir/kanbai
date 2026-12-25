@@ -304,6 +304,8 @@ export function buildChecklistHtml(data: ExportData): string {
   ul{list-style:none;padding:0}
   li{margin:5px 0}
   label{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;transition:opacity .15s,background .15s,border-color .15s}
+  /* Done is on the right, whatever the line's language */
+  li:dir(ltr) label{flex-direction:row-reverse}
   label:hover{background:var(--panel-2)}
   input[type=checkbox]{position:absolute;opacity:0;pointer-events:none}
   .box{flex:none;width:22px;height:22px;border-radius:8px;border:1.5px solid var(--box);margin-top:0;display:grid;place-items:center;transition:all .15s}

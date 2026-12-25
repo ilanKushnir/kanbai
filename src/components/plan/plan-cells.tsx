@@ -281,7 +281,7 @@ function DayRow({ item, draggable, drag, onToggle, onOpenTicket, onPick, pickedI
     <div
       {...(draggable ? drag.source(item, item.done) : {})}
       className={cn(
-        "group/row flex items-start gap-2 rounded-xl px-2 py-1.5 transition-colors",
+        "group/row flex flex-row-reverse items-start gap-2 rounded-xl px-2 py-1.5 transition-colors",
         draggable && !item.done && "cursor-grab",
         pickedId === item.id ? "bg-primary-soft" : "hover:bg-surface-2",
         lifted && "opacity-35",
@@ -292,12 +292,12 @@ function DayRow({ item, draggable, drag, onToggle, onOpenTicket, onPick, pickedI
       </span>
       <div className="min-w-0 flex-1 py-1.5" dir={textDirection(title)}>
         {ticket ? (
-          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={cn("line-clamp-2 min-h-6 w-full text-start text-sm leading-5 cursor-pointer hover:underline", item.done && "text-fg-muted line-through")}>
+          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={cn("line-clamp-2 min-h-6 w-full wrap-anywhere text-start text-sm leading-5 cursor-pointer hover:underline", item.done && "text-fg-muted line-through")}>
             {ticket.number != null && <span className="text-fg-subtle">#{ticket.number} </span>}
             {title}
           </button>
         ) : (
-          <span className={cn("line-clamp-2 text-sm leading-5", item.done && "text-fg-muted line-through")}>{title}</span>
+          <span className={cn("line-clamp-2 wrap-anywhere text-sm leading-5", item.done && "text-fg-muted line-through")}>{title}</span>
         )}
         {(ticket || subtasks.length > 0) && (
           <span className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-fg-subtle">
@@ -385,10 +385,9 @@ export function ItemChip({ item, roomy, overlay, onToggle, onOpenTicket }: { ite
   const ticket = item.kind === "ticket" ? item.ticket : null;
   return (
     <div
-      dir={textDirection(title)}
       className={cn(
-        "flex min-w-0 items-start gap-1.5 rounded-md text-start transition-colors",
-        roomy ? "px-2 py-1.5 text-[0.8125rem] leading-5" : "px-1.5 py-0.5 text-[0.6875rem] leading-4",
+        "flex min-w-0 flex-row-reverse items-start gap-1 rounded-md text-start transition-colors",
+        roomy ? "px-1.5 py-1.5 text-[0.8125rem] leading-5" : "px-1.5 py-0.5 text-[0.6875rem] leading-4",
         overlay ? "rounded-xl border border-border-strong bg-surface shadow-xl" : item.done ? "bg-transparent" : "cursor-grab bg-surface-2/80 hover:bg-surface-3",
         item.done && !overlay && "opacity-60",
       )}
@@ -399,15 +398,16 @@ export function ItemChip({ item, roomy, overlay, onToggle, onOpenTicket }: { ite
       {ticket && !overlay ? (
         <button
           type="button"
+          dir={textDirection(title)}
           onClick={() => onOpenTicket?.(ticket.id)}
-          className={cn("min-w-0 flex-1 text-start cursor-pointer", roomy ? "line-clamp-2" : "truncate", item.done && "line-through")}
+          className={cn("min-w-0 flex-1 text-start cursor-pointer", roomy ? "line-clamp-2 wrap-anywhere" : "truncate", item.done && "line-through")}
           title={title}
         >
           {ticket.number != null && <span className="text-fg-subtle">#{ticket.number} </span>}
           {title}
         </button>
       ) : (
-        <span className={cn("min-w-0 flex-1", roomy ? "line-clamp-2" : "truncate", item.done && "line-through")} title={title}>
+        <span dir={textDirection(title)} className={cn("min-w-0 flex-1", roomy ? "line-clamp-2 wrap-anywhere" : "truncate", item.done && "line-through")} title={title}>
           {ticket?.number != null && <span className="text-fg-subtle">#{ticket.number} </span>}
           {title}
         </span>

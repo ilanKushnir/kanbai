@@ -10,6 +10,13 @@ export type ChangelogRelease = { version: string; date: string; items: Changelog
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.26.0",
+    date: "2026-12-25",
+    items: [
+      { emoji: "✅", title: "Done is on the right", body: "Every task now has its done mark on the right, in Today, Focus, Plan and in subtasks. The day and the ⋯ menu are one small button on the left, one above the other, so titles get more room on a phone." },
+    ],
+  },
+  {
     version: "0.25.0",
     date: "2026-12-25",
     items: [

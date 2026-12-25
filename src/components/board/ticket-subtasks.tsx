@@ -109,8 +109,7 @@ export function SubtasksSection({
         {subtasks.map((s, i) => (
           <div
             key={s.id}
-            dir="auto"
-            className="group flex items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 transition-colors hover:border-border hover:bg-surface-2/40"
+            className="group flex flex-row-reverse items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 transition-colors hover:border-border hover:bg-surface-2/40"
           >
             <button
               type="button"
@@ -161,7 +160,7 @@ export function SubtasksSection({
               </button>
             )}
 
-            <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="flex shrink-0 flex-row-reverse items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <button
                 onClick={() => move(s.id, -1)}
                 disabled={busy || i === 0}
