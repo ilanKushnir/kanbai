@@ -10,6 +10,19 @@ export type ChangelogRelease = { version: string; date: string; items: Changelog
 
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: "0.25.0",
+    date: "2026-12-25",
+    items: [
+      { emoji: "📝", title: "What you type stays", body: "Closing a ticket saves an unfinished title or description. If saving fails, the ticket stays open with your text in it. A comment you didn't send is still there when you come back." },
+      { emoji: "↩️", title: "Undo in more places", body: "You can undo deleting a task, a ticket or a subtask. Undoing Done also reopens the subtasks it closed." },
+      { emoji: "📱", title: "Boards on a phone", body: "Hold a card for a moment and drag it. The board's title and buttons now fit the screen." },
+      { emoji: "⌨️", title: "Everything from the keyboard", body: "On a board, Enter opens a card, Space picks it up and the arrow keys move it. Escape closes only the top window, and each task's ⋯ menu can move it up or down in your day." },
+      { emoji: "📶", title: "Offline edits don't get stuck", body: "One edit the server can't take no longer blocks the ones after it, and a message tells you which one it was. Logging out warns you about edits that haven't synced." },
+      { emoji: "💾", title: "A full backup", body: "The backup file now has archived boards, subtasks, comments and assignees too." },
+      { emoji: "🔑", title: "Agents see what you see", body: "Your agent reaches your own notes and the boards you can open, and it can't change a board you may only view. Only you can get its key." },
+    ],
+  },
+  {
     version: "0.24.0",
     date: "2026-10-24",
     items: [
@@ -29,7 +42,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.22.0",
     date: "2026-10-23",
     items: [
-      { emoji: "↕️", title: "Put your day in order", body: "Drag tasks in Today and Tomorrow into the order you'll do them — on a phone, hold a task for a moment, then drag. Your order is saved and syncs across your devices." },
+      { emoji: "↕️", title: "Put your day in order", body: "Drag tasks in Today and Tomorrow into the order you'll do them. On a phone, hold a task for a moment, then drag. Your order is saved and syncs across your devices." },
       { emoji: "🌗", title: "Morning, afternoon, evening", body: "The sun-and-moon button on Today and Tomorrow splits the day into Morning, Afternoon and Evening. Drag a task under the part you'll do it in, or pick one from its ⋯ menu. Turn the split off and the order stays." },
     ],
   },
@@ -37,7 +50,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.21.2",
     date: "2026-10-22",
     items: [
-      { emoji: "✨", title: "It's KanbAi now", body: "Kanban plus AI — the name is now spelled KanbAi, with the Ai picked out in the accent colour." },
+      { emoji: "✨", title: "It's KanbAi now", body: "Kanban plus AI: the name is now spelled KanbAi, with the Ai picked out in the accent colour." },
     ],
   },
   {
@@ -51,7 +64,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.21.0",
     date: "2026-10-19",
     items: [
-      { emoji: "🎯", title: "Today is your list", body: "Today now shows only what's yours — tickets assigned to you and your own tasks — followed by unassigned tickets anyone can pick up. Tickets assigned to other people no longer appear on your day or count toward its total." },
+      { emoji: "🎯", title: "Today is your list", body: "Today now shows only what's yours, meaning tickets assigned to you and your own tasks, followed by unassigned tickets anyone can pick up. Tickets assigned to other people no longer appear on your day or count toward its total." },
       { emoji: "🙋", title: "Take it, or hand it off", body: "An unassigned ticket shows an Unassigned tag. Tap it to take the ticket yourself or give it to someone on that board. Every row's ⋯ menu has the same options, with Undo." },
       { emoji: "👥", title: "Assigned to others", body: "Work assigned to other people stays one tap away, under Assigned to others at the bottom of Today. It's grouped by person, with the soonest due first, and you can still take any of it." },
     ],
@@ -60,8 +73,8 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.20.0",
     date: "2026-10-18",
     items: [
-      { emoji: "🤝", title: "Sharing a board just works", body: "In a board's Members, type someone's KanbAi email and tap Share — they see the board right away, nothing to accept. Invites that were already sent apply the next time that person opens KanbAi." },
-      { emoji: "🧭", title: "Shared boards are easy to find", body: "If you belong to more than one workspace, KanbAi opens in the one that has your boards, and the Boards page lists boards from your other workspaces — tap one to jump straight in." },
+      { emoji: "🤝", title: "Sharing a board just works", body: "In a board's Members, type someone's KanbAi email and tap Share. They see the board right away, with nothing to accept. Invites that were already sent apply the next time that person opens KanbAi." },
+      { emoji: "🧭", title: "Shared boards are easy to find", body: "If you belong to more than one workspace, KanbAi opens in the one that has your boards, and the Boards page lists boards from your other workspaces. Tap one to open it." },
       { emoji: "🗄️", title: "Archive from the Boards page", body: "Each board card has a ⋯ menu with Pin and Archive. Archived boards wait under Archived at the bottom of the page, ready to restore." },
     ],
   },
@@ -69,7 +82,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.19.0",
     date: "2026-10-18",
     items: [
-      { emoji: "⇅", title: "Sort on boards", body: "Columns now sort by due date — soonest at the top, and on the same day the higher priority first. Done columns show the latest finished first." },
+      { emoji: "⇅", title: "Sort on boards", body: "Columns now sort by due date, soonest at the top, and on the same day the higher priority first. Done columns show the latest finished first." },
       { emoji: "🎛️", title: "Per column, or the whole board", body: "Each column has its own ⇅ menu: due date, priority, newest, recently updated, recently completed, or Manual (your own drag order). The Sort button next to Filter sets every column at once." },
       { emoji: "🖐️", title: "Manual still there", body: "Drag a card into a sorted column and it takes its sorted place. To arrange cards by hand, switch that column to Manual." },
     ],
@@ -78,9 +91,9 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.18.0",
     date: "2026-10-18",
     items: [
-      { emoji: "☀️", title: "A daily brief from your agent", body: "Right after it connects, your agent offers a short morning brief — today's tasks, sorted, with a fitting emoji each, and your calendar if you want it — at the time you choose. Ask “brief me” any time for the same." },
+      { emoji: "☀️", title: "A daily brief from your agent", body: "Right after it connects, your agent offers a short morning brief at the time you choose: today's tasks, sorted, with a fitting emoji each, and your calendar if you want it. Ask “brief me” any time for the same." },
       { emoji: "🗓️", title: "Your agent can read your calendar", body: "The calendars you linked under Settings → Calendars are now readable by your agent (read-only), so the brief can include today's meetings." },
-      { emoji: "🧹", title: "Old “send to agent” is gone", body: "The old flow for queueing tasks to an agent to sort is removed. Just tell your agent what to do — or use “Move to board” on a task to turn it into a ticket." },
+      { emoji: "🧹", title: "Old “send to agent” is gone", body: "The old flow for queueing tasks to an agent to sort is removed. Just tell your agent what to do, or use “Move to board” on a task to turn it into a ticket." },
     ],
   },
   {
@@ -90,7 +103,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       { emoji: "☑️", title: "Subtasks, for every task", body: "Simple tasks and tickets can both be broken into steps. A small ring on the row shows how far along it is; tap it to open the list, tick steps, add or rename them. “Break into subtasks” is in the row's ⋯ menu." },
       { emoji: "🤔", title: "Done with all of it?", body: "Completing a task or a ticket with steps still open asks first: complete everything, or just the task. The same question comes up when a ticket is dragged into Done." },
       { emoji: "🤖", title: "Your agent breaks things down", body: "Your agent now adds real subtasks instead of writing “- [ ]” lists into the text, and lists written that way before were turned into subtasks." },
-      { emoji: "◎", title: "Overdue in Focus", body: "Focus mode shows what's overdue in its own section above Today — closed until you open it." },
+      { emoji: "◎", title: "Overdue in Focus", body: "Focus mode shows what's overdue in its own section above Today, closed until you open it." },
       { emoji: "🎨", title: "Calmer colours", body: "Today is set apart by depth instead of orange, focus rings are neutral, and the afternoon illustration keeps its kite in view." },
     ],
   },
@@ -98,7 +111,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.16.0",
     date: "2026-10-18",
     items: [
-      { emoji: "◎", title: "Focus mode", body: "Flip the Focus switch at the top and everything else steps aside — no boards, no menus, no side panels. Just what's on today, anything carried over, and tomorrow." },
+      { emoji: "◎", title: "Focus mode", body: "Flip the Focus switch at the top and everything else steps aside: the boards, the menus and the side panels. You see what's on today, anything carried over, and tomorrow." },
       { emoji: "🪜", title: "The rest, one step at a time", body: "The rest of the week is one tap away, and only then everything else (later and Inbox). Each time you open Focus, it starts small again." },
       { emoji: "➕", title: "Jot it down", body: "The + button in Focus adds a task straight to Inbox without asking for a day, so you can get it out of your head and keep going." },
     ],
@@ -119,10 +132,10 @@ export const CHANGELOG: ChangelogRelease[] = [
     version: "0.14.0",
     date: "2026-10-17",
     items: [
-      { emoji: "🗓️", title: "Plan — your tasks on a calendar", body: "A new section with a month and a week view of everything that has a day: simple tasks, tickets, and what you already finished." },
+      { emoji: "🗓️", title: "Plan: your tasks on a calendar", body: "A new section with a month and a week view of everything that has a day: simple tasks, tickets, and what you already finished." },
       { emoji: "🫳", title: "Drag a task onto a day", body: "The “To plan” tray holds every task without a day (and anything overdue). Drag it onto the calendar, or back to the tray to clear its date." },
       { emoji: "👆", title: "Tap to plan on your phone", body: "Tap the calendar button on a task, then tap a day. Long-press drags too." },
-      { emoji: "🎫", title: "Tickets without a due date", body: "A second tab in the tray lists open tickets with no due date — in work first, then backlog — filterable by board." },
+      { emoji: "🎫", title: "Tickets without a due date", body: "A second tab in the tray lists open tickets with no due date, in work first, then backlog. You can filter it by board." },
       { emoji: "📆", title: "Your Google Calendar, side by side", body: "Add your calendar's private iCal link in Settings → Calendars and your events show on Plan, read-only, recurring events included." },
     ],
   },

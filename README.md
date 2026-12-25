@@ -1,57 +1,57 @@
 <div align="center">
   <img src="./public/icon-512.png" width="84" height="84" alt="KanbAi logo" />
   <h1>KanbAi</h1>
-  <p><strong>Your day, one list. Projects on boards. An agent that keeps it current.</strong></p>
+  <p><strong>Your day in one list, your projects on boards, and an agent that keeps both current.</strong></p>
   <p><sub><strong>Self-hosted</strong> · open source (MIT) · Docker-ready · Next.js + Prisma</sub></p>
 </div>
 
 ---
 
-KanbAi is a calm place for one person's work. You open **Today** and see what
-is overdue, what is due, what is coming, and what you captured but haven't
-placed yet — notes and board tickets in one list, one checkbox each. Projects
-live on **Boards** (real Kanban). An **AI agent** (Hermes, Claude Code, Codex,
-…) talks to KanbAi over a plain REST API: it reads your day, adds what you
-dictate, moves things along and marks them done — and everything it does is
-listed under its name. KanbAi is the source of truth; agents pull, KanbAi never
-calls them back.
+You open **Today** and see what is overdue, what is due, what is coming, and
+what you wrote down but haven't placed yet. Tasks and board tickets share that
+list, with one checkbox each. Projects live on Kanban **Boards**, and **Plan**
+puts everything that has a day on a calendar. An **AI agent** (Hermes, Claude
+Code, Codex, …) works with KanbAi over a plain REST API: it reads your day, adds
+what you dictate, moves tickets and marks them done. Everything it does is
+listed under its name. Agents call KanbAi; KanbAi never calls them back.
 
-## The three surfaces
+## The four surfaces
 
-- **☀️ Today** — the only page you need in the morning. Quick-add understands
-  dates, priority and boards in English and Hebrew (`Call the bank tomorrow
+- **Today:** the page for the morning. Quick-add understands dates, priority and boards in English and Hebrew (`Call the bank tomorrow
   !high #Personal`, `לקבוע תור לרופא מחר`), with server-side Whisper dictation.
   Sections: Overdue · Today · Tomorrow · This week · Later · Inbox · Done today.
-  Tickets with a due date show up here automatically; a note becomes a board
-  ticket with one menu action.
-- **📋 Boards** — one board per project: columns with semantic stages
-  (Ideas / Backlog / In Work / Done), drag-and-drop, sub-states, WIP limits,
-  labels, priorities, due dates, subtasks, comments, a week view, cover art,
-  public read-only links.
-- **✨ Agents** — paste one brief into your agent's chat; it connects itself. `GET /api/v1/today` gives
-  the whole day in one call; `POST /tickets`, `/move {"stage":"done"}`,
-  `/comments` do the rest. No webhooks, no signing secrets. An activity feed
-  shows every agent action, and every write is undoable (snapshots, 30-day
-  trash, archive-not-delete).
+  Tickets with a due date show up here on their own, and a task becomes a board
+  ticket from its menu.
+- **Plan:** a month and a week view. Drag tasks and tickets onto a day, and show
+  your own calendar (any iCal link) underneath.
+- **Boards:** one per project. Columns have semantic stages
+  (Ideas / Backlog / In Work / Done), sub-states and WIP limits. Tickets have
+  labels, priorities, due dates, subtasks and comments. There is a week view, and
+  a board can have a public read-only link.
+- **Agents:** paste one brief into your agent's chat and it connects itself.
+  `GET /api/v1/today` gives the whole day in one call; `POST /tickets`,
+  `/move {"stage":"done"}` and `/comments` do the rest. There are no webhooks or
+  signing secrets. An activity feed shows every agent action, and its changes can
+  be taken back: a snapshot before each session, a 30-day trash, and boards that
+  are archived instead of deleted.
 
 ## Features
 
-- Today list mixing notes and tickets, natural-language quick-add (EN/HE), undo
-  on every completion, midnight rollover without a reload
+- Quick-add in plain English or Hebrew, undo on every completion and deletion,
+  and a list that rolls over at midnight without a reload
 - **Works offline** as an installed app: Today opens from the device with what
   was last loaded; completing, adding, rescheduling and deleting are queued
   locally and synced in order when the connection returns (idempotent, so a
   retry never duplicates). A small pill shows offline / syncing / synced
 - Drag-and-drop Kanban with optimistic updates (dnd-kit), keyboard & touch support
-- Secure agent API (`/api/v1`) with scoped, hashed **Bearer keys**
-- `GET /api/v1/today` — the whole day (overdue / today / tomorrow / upcoming,
-  note inbox, done today) in one call, computed in the workspace timezone
+- Agent API (`/api/v1`) with scoped **Bearer keys**, stored as hashes
+- `GET /api/v1/today` returns the whole day (overdue / today / tomorrow /
+  upcoming, note inbox, done today) in the workspace timezone
 - Forgiving writes: address columns by name or stage, labels by name, dates as
   `YYYY-MM-DD`; every agent action lands in the activity feed and is undoable
 - Human-or-agent assignees, labels, priorities, due dates, comments, activity log
-- Monochrome "Monolith" design — white paper and ink, one vermilion signal
-  colour, light/dark themes, tight grotesk display type and paper-craft
-  illustrations for heroes, board covers and empty states
+- Black and white with one vermilion accent, in light and dark, with paper-craft
+  illustrations
 - **Public, read-only board links** to share progress without a login
 - Per-board ticket **#numbers**, WIP limits, custom columns
 - SQLite for zero-config local dev; swap to Postgres for production
@@ -65,8 +65,8 @@ SQLite · dnd-kit · Zod · lucide-react.
 
 > **Prereqs:** Node 20+ and npm.
 >
-> **Note:** avoid cloning into a cloud-synced folder (iCloud Drive, Dropbox) —
-> background sync can corrupt `node_modules`. Use a local path.
+> **Note:** avoid cloning into a cloud-synced folder (iCloud Drive, Dropbox).
+> Background sync can corrupt `node_modules`.
 
 ```bash
 git clone git@github.com:ilanKushnir/kanbai.git
@@ -81,7 +81,7 @@ npm run db:seed                 # demo workspace, boards, notes, + a Hermes agen
 npm run dev                     # http://localhost:3000
 ```
 
-The seed prints a **Hermes API key** once — copy it to try the agent API:
+The seed prints a **Hermes API key** once. Copy it to try the agent API:
 
 ```bash
 curl http://localhost:3000/api/v1/me -H "Authorization: Bearer <key>"
@@ -91,9 +91,8 @@ You land on **Today** on every device.
 
 ## Self-host with Docker
 
-KanbAi is **self-hosted and open source (MIT)** — perfect for a homelab. The
-image bundles everything and stores SQLite on a named volume, so your data
-survives restarts and rebuilds. No external database required.
+The image bundles everything and keeps SQLite on a named volume, so your data
+survives restarts and rebuilds. You don't need an external database.
 
 ```bash
 # 1. Set a strong key pepper in docker-compose.yml (or an .env):
@@ -108,8 +107,8 @@ To load the demo data (boards, notes, a Hermes agent) on first boot, set
 to `false`. The container runs `prisma migrate deploy` automatically on every
 start, so upgrades just need a rebuilt image.
 
-**Prebuilt image:** a GitHub Action publishes `ghcr.io/ilankushnir/kanbai:latest`
-on every push to `main`. To skip local builds, swap `build: .` in
+**Prebuilt image:** on every push to `main` a GitHub Action runs the tests, starts
+the image to check it, and publishes `ghcr.io/ilankushnir/kanbai:latest`. To skip local builds, swap `build: .` in
 `docker-compose.yml` for `image: ghcr.io/ilankushnir/kanbai:latest` and run
 `docker compose pull && docker compose up -d`.
 
@@ -144,8 +143,9 @@ Postgres service, add it to `docker-compose.yml`, and re-run migrations.
 
 ## Accounts, roles & access
 
-KanbAi has real authentication (DB-backed sessions, scrypt-hashed passwords — no
-external auth service).
+Sessions live in the database and passwords are hashed with scrypt. There is no
+external auth service. Ten wrong passwords in 15 minutes pause sign-in for that
+person and address.
 
 - **First run is open:** the very first account created at `/signup` becomes the
   **instance (system) admin** and owns a global control panel at **`/admin`**
@@ -160,7 +160,7 @@ external auth service).
 - **System admin** can disable users, grant/revoke instance admin, and delete
   workspaces from `/admin`.
 
-The seed creates a demo system admin — **`you@kanbai.app` / `kanbai1234`** (printed
+The seed creates a demo system admin, **`you@kanbai.app` / `kanbai1234`** (printed
 when you run `npm run db:seed`). For a fresh production deploy, skip the seed and
 just open the app; you'll be sent to `/signup` to create your admin account.
 
@@ -188,9 +188,10 @@ capture   → POST /api/v1/notes {"body":"…"}  …later  POST /api/v1/notes/{i
 ## Security model
 
 - API keys are random, prefixed (`kbai_live_…`), and stored only as a **salted
-  SHA-256 hash** — the plaintext is shown once.
+  SHA-256 hash**. The plaintext is shown once.
 - Keys are **scoped**; calls without the needed scope get `403`. An agent with
-  an owner is capped to that user's boards and notes.
+  an owner reaches that person's boards and notes, and only that person can get
+  its key.
 - Every resource is workspace-scoped; cross-workspace access returns `404`.
 - Agents never hard-delete: boards archive, tickets/notes go to a 30-day trash,
   and the first agent write of a session takes a restorable snapshot.
@@ -201,6 +202,7 @@ capture   → POST /api/v1/notes {"body":"…"}  …later  POST /api/v1/notes/{i
 | --- | --- |
 | `npm run dev` | Start the dev server |
 | `npm run build` / `start` | Production build / serve |
+| `npm test` / `npm run lint` | Tests (on a throwaway database) and lint |
 | `npm run db:migrate` | Create/apply a migration |
 | `npm run db:seed` | Seed demo data (prints a Hermes key) |
 | `npm run db:studio` | Open Prisma Studio |
@@ -212,9 +214,9 @@ capture   → POST /api/v1/notes {"body":"…"}  …later  POST /api/v1/notes/{i
 prisma/                 schema, migrations, seed
 src/
   app/
-    (app)/              app shell + boards / notes / agents pages
+    (app)/              app shell + today / plan / boards / agents / settings pages
     api/                internal API (UI) + /api/v1 (agents)
-  components/           brand, ui primitives, board, notes, agents
+  components/           brand, ui primitives, today, plan, board, agents, settings
   lib/
     services/           tickets, notes, boards, agenda, activity-feed (shared business logic)
     crypto.ts           API-key hashing
@@ -224,12 +226,12 @@ docs/AGENT_PROTOCOL.md  the agent integration spec + daily playbook
 
 ## Roadmap
 
-Multi-user auth & roles · board templates · agent-proposed due dates · realtime
+Board templates · agent-proposed due dates · realtime
 board updates (SSE) · object storage for attachments · Postgres deploy guide.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT, see [LICENSE](./LICENSE).
 
 ---
 
