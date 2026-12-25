@@ -32,12 +32,9 @@
   --paper:        #f5f5f5;
   --vermilion:    #d63a0e;
   --vermilion-bright: #ff5c2e;
-  --vermilion-soft: #fbe6de;
-  --vermilion-deep: #2b0f07;
 
   /* Light theme — white paper, ink */
   --bg:           #f2f2f2;
-  --bg-subtle:    #ececec;
   --surface:      #ffffff;
   --surface-2:    #f5f5f5;
   --surface-3:    #e9e9e9;
@@ -55,7 +52,6 @@
 
   --accent:       var(--vermilion);
   --accent-fg:    #ffffff;
-  --accent-soft:  var(--vermilion-soft);
 
   --success: #237a48;
   --success-fg: #ffffff;
@@ -99,7 +95,6 @@
 
 .dark {
   --bg:           #000000;
-  --bg-subtle:    #0a0a0a;
   --surface:      #111111;
   --surface-2:    #1a1a1a;
   --surface-3:    #262626;
@@ -117,7 +112,6 @@
 
   --accent:       var(--vermilion-bright);
   --accent-fg:    #140500;
-  --accent-soft:  var(--vermilion-deep);
 
   --success: #5fcf8e;
   --success-fg: #052012;
@@ -157,7 +151,6 @@
 
 @theme inline {
   --color-bg: var(--bg);
-  --color-bg-subtle: var(--bg-subtle);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
@@ -175,7 +168,6 @@
 
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
-  --color-accent-soft: var(--accent-soft);
 
   --color-success: var(--success);
   --color-success-fg: var(--success-fg);
@@ -250,15 +242,6 @@ body {
   border-radius: 6px;
 }
 
-/* Utility: the signal colour as text */
-.text-gradient {
-  color: var(--color-accent);
-}
-
-.bg-brand-gradient {
-  background: linear-gradient(135deg, var(--ink) 0%, #2a2a2a 100%);
-}
-
 /* Canvas wash — a faint vermilion breath in one corner so the big flat canvas
    doesn't read as dead space. */
 .kb-paper {
@@ -278,15 +261,6 @@ body {
 @keyframes pulse-soft { 0%,100% { opacity: 1 } 50% { opacity: 0.45 } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98) } to { opacity: 1; transform: translateY(0) scale(1) } }
 @keyframes check-pop { 0% { transform: scale(0.6); opacity: 0 } 60% { transform: scale(1.15) } 100% { transform: scale(1); opacity: 1 } }
-/* AI "thinking" shimmer that sweeps across the queued chip's text. */
-@keyframes ai-shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
-/* A note being handed off to an agent: a quick ring pulse (reads over the queued bg). */
-@keyframes ai-handoff { 0% { box-shadow: 0 0 0 0 var(--color-primary) } 30% { box-shadow: 0 0 0 2px var(--color-primary) } 100% { box-shadow: 0 0 0 0 transparent } }
-/* A row leaving the list after completion: settle down and fade. */
-@keyframes row-done {
-  0% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(6px); }
-}
 @keyframes row-in {
   0% { opacity: 0; transform: translateY(-4px); }
   100% { opacity: 1; transform: translateY(0); }
@@ -307,19 +281,9 @@ body {
 .animate-pulse-soft { animation: pulse-soft 1.6s ease-in-out infinite; }
 .animate-toast-in { animation: toast-in 0.22s var(--ease-out-emph) both; }
 .animate-check-pop { animation: check-pop 0.32s var(--ease-out-emph) both; }
-.animate-ai-handoff { animation: ai-handoff 0.9s ease-out both; }
-.animate-row-done { animation: row-done 0.32s var(--ease-out-soft) both; }
 .animate-row-in { animation: row-in 0.22s var(--ease-out-soft) both; }
 .animate-hero-in { animation: hero-in 0.9s var(--ease-out-soft) both; }
 .kb-ticket-modal-done-close { animation: ticket-done-close 0.72s var(--ease-out-emph) both; }
-.ai-shimmer {
-  background-image: linear-gradient(100deg, var(--color-primary) 30%, var(--color-primary-soft-fg) 50%, var(--color-primary) 70%);
-  background-size: 200% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: ai-shimmer 1.6s linear infinite;
-}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

@@ -150,11 +150,6 @@ export async function markNotificationsRead(userId: string, ids?: string[]): Pro
   return res.count;
 }
 
-/** Opening a ticket counts as seeing that you were put on it. */
-export async function markTicketNotificationsRead(userId: string, ticketId: string): Promise<void> {
-  await db.notification.updateMany({ where: { userId, ticketId, readAt: null }, data: { readAt: new Date() } });
-}
-
 /** The scope {@link listNotifications} needs, from a request context. */
 export function notificationScope(ctx: { user: { id: string }; memberships: { workspace: { id: string }; role: string }[] }): NotificationScope {
   return ctx.memberships.map((m) => ({ workspaceId: m.workspace.id, isManager: m.role === "owner" || m.role === "admin" }));

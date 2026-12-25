@@ -27,7 +27,3 @@ export function generateConnectCode() {
   const code = `kbc_${crypto.randomBytes(18).toString("base64url")}`;
   return { code, hash: hashApiKey(code) };
 }
-
-export function randomId(prefix = "evt") {
-  return `${prefix}_${crypto.randomBytes(12).toString("base64url")}`;
-}

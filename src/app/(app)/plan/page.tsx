@@ -7,7 +7,8 @@ import { listNotesForUser } from "@/lib/services/notes";
 import { isTaskNote, loadTicketModal, ticketRowInclude, toNoteRow, toTicketRow } from "@/lib/services/task-rows";
 import { parseUserSettings } from "@/lib/user-settings";
 import { addDays, startOfDay, ymd } from "@/lib/notes-schedule";
-import { PlanView, type PlanBoard } from "@/components/plan/plan-view";
+import { PlanView } from "@/components/plan/plan-view";
+import type { TodayBoard } from "@/lib/today-model";
 import { TodayTicketModal } from "@/components/today/today-ticket-modal";
 
 export const metadata: Metadata = { title: "Plan" };
@@ -58,7 +59,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const usersById = new Map<string, UserLite>(
     members.map((m) => [m.user.id, { id: m.user.id, name: m.user.name, avatarUrl: m.user.avatarUrl, avatarColor: m.user.avatarColor }]),
   );
-  const boards: PlanBoard[] = boardRows.map((b) => ({
+  const boards: TodayBoard[] = boardRows.map((b) => ({
     id: b.id,
     name: b.name,
     slug: b.slug,

@@ -43,7 +43,6 @@ export function BoardViewClient(props: {
   currentUser?: { id: string; name: string } | null;
   weekStartsOn?: number;
   initialTicketId?: string;
-  returnTo?: "notes";
 }) {
   const storageKey = viewStorageKey(props.board.id);
   // localStorage is an external store: the server snapshot (null → kanban)
@@ -63,8 +62,7 @@ export function BoardViewClient(props: {
   // In-session choice, scoped to the board it was made on (client-side board
   // switches can keep this component instance alive).
   const [override, setOverride] = React.useState<{ boardId: string; mode: ViewMode } | null>(null);
-  // A ticket deep-link (from notes/search) stays on kanban, where the modal
-  // opens and the returnTo flow lives.
+  // A ticket deep-link (from search) stays on kanban, where the modal opens.
   const mode: ViewMode =
     (override?.boardId === props.board.id ? override.mode : null) ??
     (storedMode === "week" && !props.initialTicketId ? "week" : "kanban");
@@ -99,7 +97,6 @@ export function BoardViewClient(props: {
       members={props.members}
       currentUser={props.currentUser}
       initialTicketId={props.initialTicketId}
-      returnTo={props.returnTo}
       switcher={switcher}
     />
   );

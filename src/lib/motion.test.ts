@@ -10,7 +10,8 @@ import test from "node:test";
 const css = readFileSync("src/app/globals.css", "utf8");
 const menu = readFileSync("src/components/ui/menu.tsx", "utf8");
 const button = readFileSync("src/components/ui/button.tsx", "utf8");
-const todayView = readFileSync("src/components/today/today-view.tsx", "utf8");
+const taskRow = readFileSync("src/components/today/task-row.tsx", "utf8");
+const todaySection = readFileSync("src/components/today/today-section.tsx", "utf8");
 
 test("globals.css defines the shared motion tokens", () => {
   for (const token of ["--motion-fast", "--motion-base", "--motion-slow", "--ease-out-soft", "--ease-out-emph"]) {
@@ -39,8 +40,8 @@ test("task check gives tactile feedback and completed rows settle out through th
   assert.match(css, /\.is-completing \.kb-check svg \{ animation: check-draw/);
   assert.match(css, /\.is-completing \.kb-strike \{ background-size: 100% 1px; transition: background-size [\d.]+s var\(--ease-out-soft\)/);
   assert.match(css, /\.kb-row-wrap \{ display: grid; grid-template-rows: 1fr; transition: grid-template-rows [\d.]+s var\(--ease-out-soft\)/);
-  assert.match(todayView, /phase !== "idle" && "is-completing"/);
-  assert.match(todayView, /phase === "leaving" && "is-leaving"/);
+  assert.match(taskRow, /phase !== "idle" && "is-completing"/);
+  assert.match(taskRow, /phase === "leaving" && "is-leaving"/);
 });
 
 test("menus enter from the edge they open on", () => {
@@ -65,7 +66,7 @@ test("prefers-reduced-motion flattens animations, transitions, loops, and smooth
 });
 
 test("today section reveals are opacity-only so row geometry stays true", () => {
-  const reveal = todayView.slice(todayView.indexOf("{open && ("), todayView.indexOf("{isEmptyToday && ("));
+  const reveal = todaySection.slice(todaySection.indexOf("{open && ("), todaySection.indexOf("{isEmptyToday && ("));
   assert.match(reveal, /animate-fade-in/);
   assert.doesNotMatch(reveal, /animate-slide|animate-scale/);
 });

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The KanbAi mark: a folded white paper K on a black tile. The source is a
- * single raster (public/brand/mark.png) and the tile inverts in dark mode —
+ * single raster (public/icon-512.png) and the tile inverts in dark mode —
  * the artwork is pure greyscale, so the flip stays faithful.
  */
 export function KanbaiMark({
@@ -16,7 +16,7 @@ export function KanbaiMark({
 }) {
   return (
     <Image
-      src="/brand/mark.png"
+      src="/icon-512.png"
       alt="KanbAi"
       width={64}
       height={64}

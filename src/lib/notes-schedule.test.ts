@@ -4,91 +4,10 @@ import assert from "node:assert/strict";
 import {
   addDays,
   buildSchedule,
-  compareSectionNotes,
-  defaultCollapsedKeys,
   isSectionVisibleNote,
   noteSectionKey,
-  reflectionSectionKey,
-  dueFromDay,
   ymd,
 } from "@/lib/notes-schedule";
-
-type Row = { doneOn: string | null; position: number; createdAt: string };
-const row = (over: Partial<Row>): Row => ({ doneOn: null, position: 0, createdAt: "2026-06-21T00:00:00.000Z", ...over });
-
-test("compareSectionNotes keeps chronological order by position then createdAt", () => {
-  const a = row({ position: 0, createdAt: "2026-06-21T09:00:00.000Z" });
-  const b = row({ position: 1, createdAt: "2026-06-21T08:00:00.000Z" });
-  // position wins over createdAt
-  assert.ok(compareSectionNotes(a, b) < 0);
-
-  const c = row({ position: 2, createdAt: "2026-06-21T07:00:00.000Z" });
-  const d = row({ position: 2, createdAt: "2026-06-21T08:00:00.000Z" });
-  // equal position → earlier createdAt first (first added at top)
-  assert.ok(compareSectionNotes(c, d) < 0);
-});
-
-test("compareSectionNotes sinks done notes to the bottom regardless of position", () => {
-  const active = row({ position: 5, doneOn: null });
-  const done = row({ position: 0, doneOn: "2026-06-21" });
-  // done note has the lower position but must still sort after the active one
-  assert.ok(compareSectionNotes(active, done) < 0);
-  assert.ok(compareSectionNotes(done, active) > 0);
-
-  // among two done notes, position order is preserved
-  const done1 = row({ position: 1, doneOn: "2026-06-21" });
-  const done2 = row({ position: 2, doneOn: "2026-06-21" });
-  assert.ok(compareSectionNotes(done1, done2) < 0);
-});
-
-test("compareSectionNotes produces a stable full ordering via Array.sort", () => {
-  const notes = [
-    row({ position: 2, doneOn: "2026-06-21" }), // done → bottom
-    row({ position: 0, doneOn: null }),
-    row({ position: 1, doneOn: null }),
-    row({ position: 0, doneOn: "2026-06-21" }), // done → bottom
-  ];
-  const ordered = notes.slice().sort(compareSectionNotes);
-  assert.deepEqual(
-    ordered.map((n) => ({ done: n.doneOn != null, position: n.position })),
-    [
-      { done: false, position: 0 },
-      { done: false, position: 1 },
-      { done: true, position: 0 },
-      { done: true, position: 2 },
-    ],
-  );
-});
-
-test("reflectionSectionKey buckets a due ticket into the right Notes section", () => {
-  // A fixed Wednesday with a Sunday week-start.
-  const now = new Date(2026, 5, 17, 10, 0, 0); // 2026-06-17, local
-  const schedule = buildSchedule(now, 0);
-  const at = (y: number, m: number, d: number) => new Date(y, m, d, 12, 0, 0).toISOString();
-
-  // due today → "today"
-  assert.equal(reflectionSectionKey(schedule, at(2026, 5, 17)), "today");
-  // overdue (yesterday) → still "today" (today + anything overdue)
-  assert.equal(reflectionSectionKey(schedule, at(2026, 5, 16)), "today");
-  // a later day this week → that day's slot
-  assert.equal(reflectionSectionKey(schedule, at(2026, 5, 19)), "day:2026-06-19");
-  // after next week but before next month → "later_this_month"
-  assert.equal(reflectionSectionKey(schedule, at(2026, 5, 29)), "later_this_month");
-  // first day of next month → "next_month"
-  assert.equal(reflectionSectionKey(schedule, at(2026, 6, 1)), "next_month");
-  // beyond next month → "long_term"
-  assert.equal(reflectionSectionKey(schedule, at(2026, 7, 5)), "long_term");
-});
-
-test("reflectionSectionKey uses the ticket's local calendar day", () => {
-  const now = new Date(2026, 5, 17, 10, 0, 0);
-  const schedule = buildSchedule(now, 0);
-  // dueFromDay gives a local-noon instant for a YYYY-MM-DD; round-trips to the same day.
-  const iso = dueFromDay("2026-06-19")!;
-  assert.equal(ymd(new Date(iso)), "2026-06-19");
-  assert.equal(reflectionSectionKey(schedule, iso), "day:2026-06-19");
-});
-
 
 test("noteSectionKey rolls concrete days forward at midnight", () => {
   const before = buildSchedule(new Date(2026, 5, 20, 23, 59, 0), 0);
@@ -112,9 +31,8 @@ test("noteSectionKey rolls coarse future buckets back to Unsorted on their bound
 });
 
 
-test("notes and due-ticket reflections cover every future schedule boundary", () => {
+test("notes cover every future schedule boundary", () => {
   const schedule = buildSchedule(new Date(2026, 5, 17, 10, 0, 0), 0);
-  const at = (day: string) => dueFromDay(day)!;
 
   const cases: Array<[string, string]> = [
     ["2026-06-29", "later_this_month"],
@@ -124,7 +42,6 @@ test("notes and due-ticket reflections cover every future schedule boundary", ()
 
   for (const [day, section] of cases) {
     assert.equal(noteSectionKey(schedule, { scheduledDay: day, bucket: "next_month" }), section);
-    assert.equal(reflectionSectionKey(schedule, at(day)), section);
   }
 });
 
@@ -166,14 +83,9 @@ test("a note done today sinks to the bottom of its own section but stays visible
   // Both classify into Today...
   assert.equal(noteSectionKey(schedule, active), "today");
   assert.equal(noteSectionKey(schedule, doneToday), "today");
-  // ...both are still in play today...
+  // ...and both are still in play today.
   assert.equal(isSectionVisibleNote(active, today), true);
   assert.equal(isSectionVisibleNote(doneToday, today), true);
-  // ...and the done one sorts after the active one despite its lower position.
-  assert.deepEqual(
-    [active, doneToday].sort(compareSectionNotes).map((n) => n.doneOn != null),
-    [false, true],
-  );
 });
 
 test("a future note done today stays within its future section", () => {
@@ -182,19 +94,6 @@ test("a future note done today stays within its future section", () => {
   const futureDone = { status: "inbox", doneOn: today, scheduledDay: "2026-07-15", bucket: "next_month" };
   assert.equal(isSectionVisibleNote(futureDone, today), true);
   assert.equal(noteSectionKey(schedule, futureDone), "next_month");
-});
-
-test("defaultCollapsedKeys opens only Today on a fresh load", () => {
-  const schedule = buildSchedule(new Date(2026, 5, 17, 10, 0, 0), 0);
-  const collapsed = defaultCollapsedKeys(schedule);
-
-  // Today is the one section open by default.
-  assert.equal(collapsed.has("today"), false);
-  // Everything else — Unsorted, the synthetic week group, and every future
-  // bucket — starts collapsed.
-  for (const key of ["general", "this_week", "next_week", "later_this_month", "next_month", "long_term"]) {
-    assert.equal(collapsed.has(key), true, `${key} should start collapsed`);
-  }
 });
 
 test("late in a month the schedule omits later_this_month — consumers must treat it as optional", () => {

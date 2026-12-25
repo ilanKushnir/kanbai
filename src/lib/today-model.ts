@@ -98,6 +98,16 @@ export type TodayModel = {
   counts: { overdue: number; today: number; doneToday: number; inbox: number };
 };
 
+/** A board as Today and Plan need it: where a task can go and who can take it. */
+export type TodayBoard = {
+  id: string;
+  name: string;
+  slug: string;
+  color: string;
+  columns: { id: string; name: string; isDone: boolean; stage?: string | null }[];
+  people?: { id: string; name: string; avatarUrl: string | null; avatarColor: string | null }[];
+};
+
 /** One locale on both server and client, so SSR markup matches hydration. */
 export const LOCALE = "en-US";
 
@@ -294,3 +304,11 @@ export function summaryLine(counts: TodayModel["counts"]): string {
   if (counts.doneToday) parts.push(`${counts.doneToday} done`);
   return parts.join(" · ");
 }
+
+/** A task's name: its text up to the first line break. */
+export const firstLine = (s: string) => s.split("\n")[0];
+/** "Today", or "Thu, Oct 22" in full, for announcements and headings. */
+export const dayTitle = (day: string, today: string) => {
+  const { label, sublabel } = dayLabel(day, today);
+  return sublabel ? `${label}, ${sublabel}` : label;
+};

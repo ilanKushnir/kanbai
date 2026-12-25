@@ -5,7 +5,9 @@ import test from "node:test";
 // These guard the section-based drag/drop model on the board: empty columns AND
 // empty sub-state bands must be drop targets, drops must persist consistently,
 // and a cancelled/void drag must not strand an optimistic move.
-const boardView = readFileSync("src/components/board/board-view.tsx", "utf8");
+const boardView = ["board-view.tsx", "board-model.ts", "board-column.tsx", "add-card.tsx"]
+  .map((f) => readFileSync(`src/components/board/${f}`, "utf8"))
+  .join("\n");
 const tickets = readFileSync("src/lib/services/tickets.ts", "utf8");
 const boardsSvc = readFileSync("src/lib/services/boards.ts", "utf8");
 

@@ -175,17 +175,6 @@ export function buildSchedule(now: Date, weekStartsOn = 0): Schedule {
 }
 
 /**
- * Section keys collapsed on a fresh page load. Only Today is open by default;
- * Unsorted, the "This week" group, and every future bucket start collapsed until
- * the user opens one (or adds a note to it) within the session.
- */
-export function defaultCollapsedKeys(schedule: Schedule): Set<string> {
-  const keys = new Set<string>(["this_week"]); // synthetic week-group container
-  for (const s of schedule.sections) if (s.kind !== "today") keys.add(s.key);
-  return keys;
-}
-
-/**
  * Section placement for notes, including coarse-bucket rollover semantics.
  *
  * Concrete days (Today/Tomorrow/This week) roll forward naturally: tomorrow
@@ -209,27 +198,6 @@ export function noteSectionKey(schedule: Schedule, note: ScheduledNoteLike): str
 export function isSectionVisibleNote(note: SectionVisibleNoteLike, todayYmd: string): boolean {
   if (note.status !== "inbox") return false;
   return note.doneOn == null || note.doneOn === todayYmd;
-}
-
-/**
- * Order notes within a single time-section. Notes are kept in their chronological
- * add order (`position`, with `createdAt` as a stable tiebreaker), except notes
- * marked done sink to the bottom of the section (where they live out the day
- * before next-day archival removes them via {@link isSectionVisibleNote}).
- */
-export function compareSectionNotes(
-  a: { doneOn: string | null; position: number; createdAt: string },
-  b: { doneOn: string | null; position: number; createdAt: string },
-): number {
-  const aDone = a.doneOn != null ? 1 : 0;
-  const bDone = b.doneOn != null ? 1 : 0;
-  if (aDone !== bDone) return aDone - bDone; // done notes drop to the bottom
-  return a.position - b.position || +new Date(a.createdAt) - +new Date(b.createdAt);
-}
-
-/** The section key a board ticket due at `dueIso` reflects into (its local day). */
-export function reflectionSectionKey(schedule: Schedule, dueIso: string): string {
-  return schedule.classify(ymd(new Date(dueIso)));
 }
 
 // ── server-facing coarse bucket (legacy agent hint) ──────────────────────────

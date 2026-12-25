@@ -35,10 +35,10 @@ export default async function BoardPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ ticket?: string; from?: string }>;
+  searchParams: Promise<{ ticket?: string }>;
 }) {
   const { slug } = await params;
-  const { ticket: initialTicketId, from } = await searchParams;
+  const { ticket: initialTicketId } = await searchParams;
   const ctx = await getContext();
 
   let board;
@@ -110,7 +110,6 @@ export default async function BoardPage({
           currentUser={{ id: ctx.user.id, name: ctx.user.name }}
           weekStartsOn={weekStartsOn}
           initialTicketId={initialTicketId}
-          returnTo={from === "notes" ? "notes" : undefined}
         />
       </div>
     </div>

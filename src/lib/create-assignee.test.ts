@@ -7,7 +7,9 @@ import { createTicketSchema } from "@/lib/validation";
 // Usability guard: a ticket can be assigned at creation time — the add-card
 // composer offers board members (+ agents) and the create call carries the
 // choice, so no open-the-modal-then-assign round trip is needed.
-const boardView = readFileSync("src/components/board/board-view.tsx", "utf8");
+const boardView = ["board-view.tsx", "board-model.ts", "board-column.tsx", "add-card.tsx"]
+  .map((f) => readFileSync(`src/components/board/${f}`, "utf8"))
+  .join("\n");
 const ticketsRoute = readFileSync("src/app/api/tickets/route.ts", "utf8");
 
 test("AddCard offers an assignee picker fed by board members and agents", () => {
