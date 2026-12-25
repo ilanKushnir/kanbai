@@ -16,12 +16,23 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = React.useState(defaultOpen);
+  // "New board" in the sidebar points here with ?new=1, also when this page is already open.
+  const [seen, setSeen] = React.useState(defaultOpen);
+  if (seen !== defaultOpen) {
+    setSeen(defaultOpen);
+    if (defaultOpen) setOpen(true);
+  }
+  function close() {
+    setOpen(false);
+    if (defaultOpen) router.replace("/boards", { scroll: false });
+  }
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [color, setColor] = React.useState<string>("iris");
   const [busy, setBusy] = React.useState(false);
 
-  async function create() {
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
@@ -35,7 +46,7 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
       router.push(`/boards/${board.slug}`);
       router.refresh();
     } catch (e) {
-      toast({ title: "Couldn't create board", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      toast({ title: "Couldn't create the board", description: e instanceof Error ? e.message : undefined, variant: "error" });
     } finally {
       setBusy(false);
     }
@@ -48,8 +59,8 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
         New board
       </Button>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Create a board" size="sm">
-        <div className="space-y-4">
+      <Modal open={open} onClose={close} title="Create a board" size="sm">
+        <form onSubmit={create} className="space-y-4">
           <div>
             <Label htmlFor="board-name">Name</Label>
             <Input
@@ -58,7 +69,7 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Marketing Q3"
               autoFocus
-              onKeyDown={(e) => e.key === "Enter" && create()}
+              maxLength={80}
             />
           </div>
           <div>
@@ -72,12 +83,14 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
             />
           </div>
           <div>
-            <Label>Color</Label>
-            <div className="flex flex-wrap gap-2">
+            <div className="mb-1.5 text-xs font-medium text-fg-muted">Color</div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Color">
               {BOARD_COLORS.map((c) => (
                 <button
                   key={c}
+                  type="button"
                   onClick={() => setColor(c)}
+                  aria-pressed={color === c}
                   aria-label={c}
                   className={cn(
                     "h-7 w-7 rounded-full transition-transform cursor-pointer",
@@ -89,14 +102,14 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-1">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={create} disabled={!name.trim() || busy}>
+            <Button type="submit" variant="primary" disabled={!name.trim() || busy}>
               {busy ? "Creating…" : "Create board"}
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
     </>
   );

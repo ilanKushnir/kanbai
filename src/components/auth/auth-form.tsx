@@ -40,7 +40,7 @@ export function AuthForm({
       router.push(redirectTo);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "Couldn't reach the server. Check your connection and try again.");
       setBusy(false);
     }
   }
@@ -81,7 +81,7 @@ export function AuthForm({
       </div>
 
       {error && (
-        <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
       )}
 
       <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>

@@ -1,12 +1,14 @@
+import { cache } from "react";
 import { db } from "@/lib/db";
 import type { Column } from "@/generated/prisma";
 import { HttpError } from "@/lib/api";
 import { logActivity } from "@/lib/activity";
 import { shortToken } from "@/lib/password";
-import { ticketInclude, serializeTicket, serializePublicTicket, type UserLite } from "@/lib/serialize";
+import { ticketInclude, serializeTicket, serializePublicTicket } from "@/lib/serialize";
 import { parseSubStates, stringifySubStates } from "@/lib/substates";
 import { resolveColumnStage, type ColumnStage } from "@/lib/column-stage";
 import { onMutation } from "@/lib/snapshots";
+import { workspaceUsers } from "./board-members";
 import { reconcileColumnSubStates, type Actor } from "./tickets";
 
 async function uniqueBoardSlug(workspaceId: string, name: string) {
@@ -118,13 +120,7 @@ export async function getBoardWithData(
   });
   if (!board) throw new HttpError(404, "Board not found");
 
-  const members = await db.workspaceMember.findMany({
-    where: { workspaceId },
-    include: { user: true },
-  });
-  const usersById = new Map<string, UserLite>(
-    members.map((m) => [m.user.id, { id: m.user.id, name: m.user.name, avatarUrl: m.user.avatarUrl, avatarColor: m.user.avatarColor }]),
-  );
+  const usersById = await workspaceUsers(workspaceId);
 
   return {
     id: board.id,
@@ -364,7 +360,8 @@ export async function setBoardPublic(boardId: string, isPublic: boolean) {
 }
 
 /** Read-only board payload for the public (no-auth) page. Returns null if not public. */
-export async function getPublicBoard(publicId: string) {
+/** Once per request: the page and its title both ask. */
+export const getPublicBoard = cache(async (publicId: string) => {
   const board = await db.board.findUnique({
     where: { publicId },
     include: {
@@ -379,13 +376,7 @@ export async function getPublicBoard(publicId: string) {
   // Archiving a board retires it everywhere — including its public URL.
   if (!board || !board.isPublic || board.archived) return null;
 
-  const members = await db.workspaceMember.findMany({
-    where: { workspaceId: board.workspaceId },
-    include: { user: true },
-  });
-  const usersById = new Map<string, UserLite>(
-    members.map((m) => [m.user.id, { id: m.user.id, name: m.user.name, avatarUrl: m.user.avatarUrl, avatarColor: m.user.avatarColor }]),
-  );
+  const usersById = await workspaceUsers(board.workspaceId);
 
   return {
     name: board.name,
@@ -401,6 +392,6 @@ export async function getPublicBoard(publicId: string) {
       tickets: orderColumnTickets(c.tickets, c.isDone, true).map((t) => serializePublicTicket(t, usersById)),
     })),
   };
-}
+});
 
 export type PublicBoardData = NonNullable<Awaited<ReturnType<typeof getPublicBoard>>>;

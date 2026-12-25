@@ -78,7 +78,7 @@ export function SyncIndicator({ className }: { className?: string }) {
         type="button"
         onClick={() => sync.retryNow()}
         className="flex items-center gap-1.5 cursor-pointer"
-        title={`Offline${baseAt ? ` — showing what was saved at ${timeLabel(baseAt)}` : ""}${pending ? `; ${pending} change${pending === 1 ? "" : "s"} will sync when you're back online` : ""}. Tap to retry.`}
+        title={`Offline${baseAt ? `, showing what was saved at ${timeLabel(baseAt)}` : ""}${pending ? `. ${pending} change${pending === 1 ? "" : "s"} will sync when you're back online` : ""}. Tap to retry.`}
         aria-label={`Offline${baseAt ? `, showing tasks saved at ${timeLabel(baseAt)}` : ""}${pending ? `, ${pending} to sync` : ""}. Tap to retry.`}
       >
         <CloudOff className="h-3.5 w-3.5 shrink-0" />
@@ -109,20 +109,23 @@ export function SyncIndicator({ className }: { className?: string }) {
     );
   }
 
-  if (!content) return null;
   return (
+    // Always in the page: a live region that arrives together with its text isn't read out.
     <div
       role="status"
-      aria-live="polite"
-      className={cn(
-        "kb-sync-pill inline-flex h-7 items-center rounded-full border px-2.5 text-[0.75rem] font-medium whitespace-nowrap",
-        tone === "offline" && "border-border bg-surface-2 text-fg",
-        tone === "busy" && "border-border bg-surface text-fg-muted",
-        tone === "ok" && "border-transparent bg-primary-soft text-primary-soft-fg",
-        className,
-      )}
+      className={
+        content
+          ? cn(
+              "kb-sync-pill inline-flex h-7 items-center rounded-full border px-2.5 text-[0.75rem] font-medium whitespace-nowrap",
+              tone === "offline" && "border-border bg-surface-2 text-fg",
+              tone === "busy" && "border-border bg-surface text-fg-muted",
+              tone === "ok" && "border-transparent bg-primary-soft text-primary-soft-fg",
+              className,
+            )
+          : "sr-only"
+      }
     >
-      {tone === "offline" && <span className="kb-sync-dot mr-1.5 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
+      {content && tone === "offline" && <span className="kb-sync-dot mr-1.5 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
       {content}
     </div>
   );

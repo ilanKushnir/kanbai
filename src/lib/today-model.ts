@@ -13,7 +13,7 @@
 //     then the unclaimed work anyone can pick up.
 
 import { ymd, addDays, startOfDay, parseYmd } from "./notes-schedule";
-import { PRIORITY_META, type Priority } from "./constants";
+import { LOCALE, PRIORITY_META, type Priority } from "./constants";
 import type { SubtaskItem } from "./subtask-list";
 import type { SerializedAssignee } from "./serialize";
 import { arrangeDay, type DayPart, type DayPlans } from "./day-plan";
@@ -109,7 +109,6 @@ export type TodayBoard = {
 };
 
 /** One locale on both server and client, so SSR markup matches hydration. */
-export const LOCALE = "en-US";
 
 const rank = (p: string) => PRIORITY_META[p as Priority]?.rank ?? 0;
 

@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Clock3, GripVertical, Moon, Sun, SunMoon, Sunrise } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { DAY_PARTS, DAY_PART_LABEL, dropInto, type DayPart, type PlanEntry, type Slot } from "@/lib/day-plan";
+import { DAY_PARTS, DAY_PART_LABEL, dropInto, slotKey, slotsOf, step, type DayPart, type PlanEntry } from "@/lib/day-plan";
 import type { TaskItem } from "@/lib/today-model";
 
 /**
@@ -73,7 +73,7 @@ export function SplitToggle({ on, onClick, className }: { on: boolean; onClick: 
       aria-label={on ? "Hide morning, afternoon and evening" : "Split by morning, afternoon and evening"}
       title={on ? "Hide the time of day" : "Split by time of day"}
       className={cn(
-        "grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors cursor-pointer",
+        "grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors max-md:h-10 max-md:w-10 cursor-pointer",
         on ? "bg-surface-2 text-fg ring-1 ring-border-strong" : "text-fg-subtle hover:bg-surface-2 hover:text-fg",
         className,
       )}
@@ -95,6 +95,9 @@ const FINGER_GAP = 28;
 
 type Drag = { id: string; before: string | null; height: number; width: number; touch: boolean; title: string };
 
+/** One step up or down, for the row's menu: the way to arrange without dragging. Missing at the ends. */
+export type StepMove = { up?: () => void; down?: () => void };
+
 /** Elements a drag never starts from: the check, the row's buttons, anything you type in. */
 const NO_DRAG = "[data-no-drag], textarea, input, select";
 
@@ -110,7 +113,7 @@ export function ArrangeList({
   split: boolean;
   /** Today only: the part of the day it is now, marked on its divider. */
   nowPart?: DayPart | null;
-  renderRow: (item: TaskItem) => React.ReactNode;
+  renderRow: (item: TaskItem, step: StepMove) => React.ReactNode;
   /** The section's new order, after a drop. */
   onArrange: (entries: PlanEntry[]) => void;
 }) {
@@ -130,17 +133,14 @@ export function ArrangeList({
     return () => window.removeEventListener("touchmove", noop);
   }, []);
 
-  /** The section top to bottom, without the dragged row. */
-  const slotsWithout = (id: string): Slot[] => {
-    const { items: list, split: s } = latest.current;
-    const rows = list.filter((it) => it.id !== id).map((it): Slot => ({ kind: "item", id: it.id, part: it.part ?? null }));
-    if (!s) return rows;
-    const out: Slot[] = rows.filter((r) => r.kind === "item" && r.part === null);
-    for (const p of DAY_PARTS) {
-      out.push({ kind: "part", part: p });
-      out.push(...rows.filter((r) => r.kind === "item" && r.part === p));
-    }
-    return out;
+  const stepper = (id: string, dir: -1 | 1) => {
+    const entries = step(items, id, dir, split);
+    if (!entries) return undefined;
+    return () => {
+      onArrange(entries);
+      // Moving the row in the page drops focus from its menu button.
+      requestAnimationFrame(() => document.getElementById(`task-${id}`)?.querySelector<HTMLElement>("[aria-haspopup=menu]")?.focus());
+    };
   };
 
   const placeGhost = () => {
@@ -182,10 +182,9 @@ export function ArrangeList({
     const s = { drag: d, x, y, y0: y, offY: y - r.top, scroller: el.closest("main") as HTMLElement | null, raf: 0 };
     live.current = s;
     // Start where it was: the slot right after it.
-    const order = slotsWithout("");
-    const at = order.findIndex((o) => o.kind === "item" && o.id === item.id);
-    const next = order[at + 1];
-    d.before = next ? (next.kind === "item" ? next.id : `part:${next.part}`) : null;
+    const order = slotsOf(items, split);
+    const next = order[order.findIndex((o) => slotKey(o) === item.id) + 1];
+    d.before = next ? slotKey(next) : null;
     document.documentElement.classList.add("kb-arranging");
     setDrag(d);
     try {
@@ -216,8 +215,8 @@ export function ArrangeList({
     document.documentElement.classList.remove("kb-arranging");
     setDrag(null);
     if (drop) {
-      const { split: sp, onArrange: done } = latest.current;
-      done(dropInto(slotsWithout(s.drag.id), s.drag.id, s.drag.before, sp));
+      const { items: list, split: sp, onArrange: done } = latest.current;
+      done(dropInto(slotsOf(list, sp, s.drag.id), s.drag.id, s.drag.before, sp));
     }
     // The release would also click whatever is under it.
     const stop = (e: Event) => {
@@ -305,11 +304,18 @@ export function ArrangeList({
     },
   });
 
-  // Unmounting mid-drag (the section closed, focus toggled) must not leave the page "grabbing".
-  React.useEffect(() => () => document.documentElement.classList.remove("kb-arranging"), []);
+  // Unmounting mid-drag (the section closed, focus toggled) must not leave the page "grabbing" or scrolling.
+  React.useEffect(
+    () => () => {
+      if (live.current) cancelAnimationFrame(live.current.raf);
+      live.current = null;
+      document.documentElement.classList.remove("kb-arranging");
+    },
+    [],
+  );
 
   const placeholder = drag && (
-    <div key="__placeholder" aria-hidden className="kb-arrange-gap my-0.5 rounded-xl border border-dashed border-border-strong bg-surface-2/60" style={{ height: drag.height }} />
+    <div key="__placeholder" aria-hidden className="my-0.5 rounded-xl border border-dashed border-border-strong bg-surface-2/60" style={{ height: drag.height }} />
   );
 
   // What the list reads, top to bottom: rows (and dividers when split), the gap where the drag would land.
@@ -327,7 +333,7 @@ export function ArrangeList({
         >
           <GripVertical className="h-3.5 w-3.5" />
         </span>
-        {renderRow(it)}
+        {renderRow(it, { up: stepper(it.id, -1), down: stepper(it.id, 1) })}
       </div>,
     );
   };

@@ -3,10 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu } from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
 import type { SerializedNotification } from "@/lib/services/notifications";
 import { cn, timeAgo } from "@/lib/utils";
@@ -62,6 +63,7 @@ export function NotificationsProvider({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [items, setItems] = React.useState(initial);
   const [held, setHeld] = React.useState(holdForWhatsNew);
   // Ids already put in front of the viewer this session — each pops up once.
@@ -126,12 +128,14 @@ export function NotificationsProvider({
       // Someone else's workspace: switch first, then load it fresh.
       try {
         await api("/api/workspaces/switch", { body: { workspaceId: n.workspaceId } });
+        // A full load, so nothing cached from the other workspace stays.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.assign(href);
-      } catch {
-        router.push("/boards");
+      } catch (e) {
+        toast({ title: `Couldn't open ${n.workspaceName}`, description: e instanceof Error ? e.message : undefined, variant: "error" });
       }
     },
-    [activeWorkspaceId, router, setRead, popup],
+    [activeWorkspaceId, router, setRead, popup, toast],
   );
 
   const markAllRead = React.useCallback(() => {
@@ -186,11 +190,11 @@ function AssignedPopup({
           </li>
         ))}
       </ul>
-      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 border-t border-border bg-surface px-5 pt-3 pb-5">
+      <ModalFooter>
         <Button variant="primary" className="w-full" onClick={onClose}>
           Got it
         </Button>
-      </div>
+      </ModalFooter>
     </Modal>
   );
 }
@@ -212,14 +216,14 @@ function NotificationRow({
       type="button"
       onClick={() => onOpen(n)}
       className={cn(
-        "flex w-full items-start gap-3 rounded-xl text-left transition-colors cursor-pointer",
+        "flex w-full items-start gap-3 rounded-xl text-start transition-colors cursor-pointer",
         compact ? "px-2.5 py-2 hover:bg-surface-2" : "bg-surface-2/60 px-3 py-2.5 hover:bg-surface-2",
       )}
     >
       <Avatar name={n.actorName} isAgent={n.actorType === "agent"} size={compact ? 24 : 28} className="mt-0.5 text-[0.625rem]" />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-fg-muted">
-          <span className="font-medium text-fg">{n.actorName}</span> assigned you · {timeAgo(n.createdAt)}
+          <span dir="auto" className="font-medium text-fg">{n.actorName}</span> assigned you · {timeAgo(n.createdAt)}
         </span>
         <span className={cn("mt-0.5 block truncate text-sm", n.read ? "text-fg-muted" : "font-medium text-fg")} dir="auto">
           {n.ticketNumber != null && <span className="text-fg-subtle">#{n.ticketNumber} </span>}

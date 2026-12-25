@@ -71,7 +71,7 @@ export function Section({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-w-0 flex-1 items-center gap-2 py-3 ps-4 pe-2 text-left cursor-pointer"
+        className="flex min-w-0 flex-1 items-center gap-2 py-3 ps-4 pe-2 text-start cursor-pointer"
       >
         <span className={cn("grid h-5 w-5 place-items-center text-fg-subtle transition-transform", open && "rotate-90")}>
           <ChevronRight className="h-4 w-4" />
@@ -83,7 +83,7 @@ export function Section({
           key={count}
           className={cn(
             "kb-count-pop ml-auto rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold tabular-nums",
-            section.key === "overdue" && count > 0 ? "bg-danger text-white" : "bg-surface-2 text-fg-muted",
+            section.key === "overdue" && count > 0 ? "bg-danger text-danger-fg" : "bg-surface-2 text-fg-muted",
           )}
         >
           {count}
@@ -95,7 +95,7 @@ export function Section({
       {open && (
         <div className="animate-fade-in px-2 pb-2">
           {isEmptyToday && (
-            <p className="px-3 pb-3 text-sm text-fg-subtle">Nothing on today&apos;s list. Add something above, or pull from Inbox.</p>
+            <p className="px-3 pb-3 text-sm text-fg-subtle">Nothing on today&apos;s list. Add something above, or give a task from Inbox a day.</p>
           )}
           {arrange && count > 0 ? (
             <ArrangeList
@@ -103,13 +103,14 @@ export function Section({
               split={arrange.split}
               nowPart={arrange.nowPart}
               onArrange={arrange.onArrange}
-              renderRow={(it) => (
+              renderRow={(it, step) => (
                 <Row
                   item={it}
                   todayYmd={todayYmd}
                   boards={boards}
                   showDay={false}
                   highlight={focusId === it.id}
+                  step={step}
                   onPart={arrange.split ? (part) => arrange.onPart(it, part) : undefined}
                   {...actions}
                 />
@@ -183,7 +184,7 @@ export function OthersShelf({
 }) {
   return (
     <section className={cn("rounded-2xl border border-dashed border-border transition-colors", open && "border-solid bg-surface")}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left cursor-pointer">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-start cursor-pointer">
         <span className={cn("grid h-5 w-5 place-items-center text-fg-subtle transition-transform", open && "rotate-90")}>
           <ChevronRight className="h-4 w-4" />
         </span>

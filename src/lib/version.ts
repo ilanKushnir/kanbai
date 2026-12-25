@@ -1,6 +1,5 @@
-// Single source of truth for the app version shown in the UI.
-// Keep in sync with package.json "version" (bumped together on release).
-export const APP_VERSION = "0.24.1";
+/** package.json's version, inlined by next.config.ts. */
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
 
 /** Attribution shown in footers across the app. */
 export const POWERED_BY = "KWS";

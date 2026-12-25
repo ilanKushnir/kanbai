@@ -5,9 +5,10 @@ import { CalendarClock, Check } from "lucide-react";
 import { tone } from "@/components/ui/badge";
 import { parseYmd, ymd } from "@/lib/notes-schedule";
 import { textDirection } from "@/lib/text-direction";
-import { dayLabel, LOCALE, type TaskItem, firstLine } from "@/lib/today-model";
+import { dayLabel, type TaskItem, firstLine } from "@/lib/today-model";
 import { eventTime, type PlanEvent } from "@/lib/plan-model";
 import { cn } from "@/lib/utils";
+import { LOCALE } from "@/lib/constants";
 import { type PlanDrag } from "./plan-drag";
 import { SubtaskList, SubtaskToggle } from "@/components/today/subtasks";
 import { enqueueSubtaskEdit, itemSubtasks } from "@/lib/offline/subtask-edits";
@@ -93,23 +94,21 @@ function DayNumber({
   over,
   wideLabel,
   count,
-  preview,
   onTap,
-}: Pick<CellProps, "day" | "todayYmd" | "selected" | "target" | "over" | "preview" | "onTap"> & { inMonth?: boolean; wideLabel?: string; count: number }) {
+}: Pick<CellProps, "day" | "todayYmd" | "selected" | "target" | "over" | "onTap"> & { inMonth?: boolean; wideLabel?: string; count: number }) {
   const d = parseYmd(day);
   const isToday = day === todayYmd;
   let tone: string;
   if (over) tone = "bg-primary text-primary-fg font-semibold scale-110 lg:scale-100";
   else if (target) tone = "ring-2 ring-primary text-fg font-semibold";
   else if (isToday) tone = cn("font-semibold lg:bg-primary lg:text-primary-fg", selected ? "bg-primary text-primary-fg" : "text-primary");
-  else if (!inMonth) tone = "text-fg-subtle/60";
+  else if (!inMonth) tone = "text-fg-subtle";
   else if (selected) tone = "max-lg:bg-surface-3 max-lg:text-fg font-semibold lg:text-fg";
   else tone = day < todayYmd ? "text-fg-subtle" : "text-fg";
   return (
     <button
       type="button"
       // The whole cell takes a click; the number is its keyboard and screen-reader handle.
-      tabIndex={preview ? -1 : 0}
       onClick={onTap}
       aria-pressed={selected}
       aria-current={isToday ? "date" : undefined}
@@ -363,7 +362,7 @@ function ItemMark({ item, onToggle, roomy }: { item: TaskItem; onToggle?: (i: Ta
       onClick={() => onToggle?.(item)}
       aria-label={`${item.done ? "Mark not done" : "Mark done"}: ${firstLine(item.title)}`}
       data-checked={item.done}
-      className={cn("kb-check shrink-0 cursor-pointer", roomy ? "!h-[1.125rem] !w-[1.125rem]" : "mt-px !h-3 !w-3 !border")}
+      className={cn("kb-check shrink-0 cursor-pointer", roomy ? "!h-[1.125rem] !w-[1.125rem] [--kb-hit:-0.4rem]" : "mt-px !h-3 !w-3 !border [--kb-hit:-0.25rem]")}
     >
       <Check className={roomy ? "h-3 w-3" : "h-2 w-2"} strokeWidth={3} />
     </button>

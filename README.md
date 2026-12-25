@@ -113,6 +113,20 @@ on every push to `main`. To skip local builds, swap `build: .` in
 `docker-compose.yml` for `image: ghcr.io/ilankushnir/kanbai:latest` and run
 `docker compose pull && docker compose up -d`.
 
+Settings, as environment variables (local development reads them from `.env`,
+see [`.env.example`](.env.example)):
+
+| Variable | What it does |
+| --- | --- |
+| `DATABASE_URL` | Where the SQLite file lives. In the image: `file:/app/data/kanbai.db` |
+| `KANBAI_KEY_PEPPER` | Long random secret mixed into the API key hashes. Changing it disconnects every agent |
+| `NEXT_PUBLIC_APP_URL` | The app's public address, shown to agents |
+| `KANBAI_AGENT_URL` | Optional. A LAN address for agents, to skip a CDN's bot filters |
+| `KANBAI_TZ` | Optional. The time zone that decides what "today" is. Default `Asia/Jerusalem` |
+| `KANBAI_WHISPER_ENDPOINT` | Optional. Transcription URL of a self-hosted Whisper, for dictation |
+| `KANBAI_WHISPER_API_KEY` | Optional. Its key, if it needs one |
+| `KANBAI_SEED` | Optional. `true` loads the demo data when the container starts |
+
 Want a quick, no-Compose run:
 
 ```bash
@@ -170,9 +184,6 @@ dictate   → POST /api/v1/tickets {"boardId","title","column":"Backlog","dueDat
 done      → POST /api/v1/tickets/{id}/done
 capture   → POST /api/v1/notes {"body":"…"}  …later  POST /api/v1/notes/{id}/promote
 ```
-
-Set `KANBAI_TZ` (default `Asia/Jerusalem`) so "today" follows your calendar,
-not the server's.
 
 ## Security model
 

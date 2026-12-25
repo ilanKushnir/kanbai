@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import { api } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ const COLORS = ["blue", "emerald", "amber", "rose", "violet", "aqua", "iris", "s
  */
 export function CalendarsSection({ initial }: { initial: PublicFeed[] }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [feeds, setFeeds] = React.useState(initial);
   const [url, setUrl] = React.useState("");
   const [adding, setAdding] = React.useState(false);
@@ -48,7 +50,9 @@ export function CalendarsSection({ initial }: { initial: PublicFeed[] }) {
     }
   }
 
-  async function remove(id: string) {
+  async function remove({ id, name }: PublicFeed) {
+    const yes = await confirm({ title: `Remove ${name}?`, body: "Its events leave Plan. To add it again you need its secret link.", action: "Remove calendar" });
+    if (!yes) return;
     try {
       setFeeds((await api<{ feeds: PublicFeed[] }>(`/api/calendar/feeds?id=${encodeURIComponent(id)}`, { method: "DELETE" })).feeds);
     } catch (err) {
@@ -63,7 +67,7 @@ export function CalendarsSection({ initial }: { initial: PublicFeed[] }) {
         <div className="text-sm">
           <div className="font-medium">Show your calendar on Plan</div>
           <p className="mt-0.5 text-fg-muted">
-            Your events appear next to your tasks, read-only. In Google Calendar open <b>Settings</b> → your calendar →{" "}
+            Your events appear next to your tasks. In Google Calendar open <b>Settings</b> → your calendar →{" "}
             <b>Integrate calendar</b>, copy the <b>Secret address in iCal format</b> and paste it here. Works with any iCal link (iCloud, Outlook…).
           </p>
         </div>
@@ -84,20 +88,21 @@ export function CalendarsSection({ initial }: { initial: PublicFeed[] }) {
                   className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-sm font-medium outline-none focus:bg-surface-2"
                 />
                 <span className="hidden text-xs text-fg-subtle sm:inline">{f.host}</span>
-                <div className="flex gap-1" role="radiogroup" aria-label="Color">
+                <div className="flex max-sm:order-last max-sm:w-full" role="group" aria-label={`Color of ${f.name}`}>
                   {COLORS.map((c) => (
                     <button
                       key={c}
-                      role="radio"
-                      aria-checked={f.color === c}
+                      type="button"
+                      aria-pressed={f.color === c}
                       aria-label={c}
                       onClick={() => update(f.id, { color: c })}
-                      className={cn("h-4 w-4 rounded-full ring-offset-2 ring-offset-surface cursor-pointer", f.color === c && "ring-2 ring-fg")}
-                      style={{ backgroundColor: tone(c).dot }}
-                    />
+                      className="grid h-6 w-6 cursor-pointer place-items-center rounded-full max-sm:h-9 max-sm:w-9"
+                    >
+                      <span className={cn("h-4 w-4 rounded-full ring-offset-2 ring-offset-surface", f.color === c && "ring-2 ring-fg")} style={{ backgroundColor: tone(c).dot }} />
+                    </button>
                   ))}
                 </div>
-                <button onClick={() => remove(f.id)} className="grid h-7 w-7 place-items-center rounded-md text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer" aria-label={`Remove ${f.name}`}>
+                <button type="button" onClick={() => void remove(f)} className="grid h-9 w-9 place-items-center rounded-md text-fg-subtle hover:bg-danger-soft hover:text-danger cursor-pointer" aria-label={`Remove ${f.name}`}>
                   <Trash2 className="h-4 w-4" />
                 </button>
               </li>

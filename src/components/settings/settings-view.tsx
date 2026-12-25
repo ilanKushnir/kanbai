@@ -51,29 +51,17 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
   const [weekStart, setWeekStart] = React.useState(String(weekStartsOn));
   const [dictLang, setDictLang] = React.useState(dictationLanguage);
 
-  async function savePref(body: Record<string, unknown>) {
+  /** Shown at once; put back if it didn't save. */
+  async function savePref<T>(key: string, value: T, set: (shown: string) => void, before: string) {
+    set(String(value));
     try {
-      await api("/api/account", { method: "PATCH", body });
-      toast({ title: "Preference saved", variant: "success" });
+      await api("/api/account", { method: "PATCH", body: { [key]: value } });
+      toast({ title: "Saved", variant: "success" });
       router.refresh();
     } catch (e) {
+      set(before);
       toast({ title: "Couldn't save", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }
-  }
-
-  function saveLanding(value: string) {
-    setLanding(value);
-    void savePref({ defaultLanding: value });
-  }
-
-  function saveWeekStart(value: string) {
-    setWeekStart(value);
-    void savePref({ weekStartsOn: Number(value) });
-  }
-
-  function saveDictationLanguage(value: string) {
-    setDictLang(value);
-    void savePref({ dictationLanguage: value });
   }
 
   return (
@@ -100,7 +88,7 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
         <div className="space-y-4 rounded-xl border border-border bg-surface p-4 shadow-card">
           <div>
             <Label htmlFor="landing">Start page</Label>
-            <select id="landing" className={selectCls} value={landing} onChange={(e) => saveLanding(e.target.value)}>
+            <select id="landing" className={selectCls} value={landing} onChange={(e) => void savePref("defaultLanding", e.target.value, setLanding, landing)}>
               {LANDING_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -111,7 +99,7 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
           </div>
           <div>
             <Label htmlFor="weekstart">Week starts on</Label>
-            <select id="weekstart" className={selectCls} value={weekStart} onChange={(e) => saveWeekStart(e.target.value)}>
+            <select id="weekstart" className={selectCls} value={weekStart} onChange={(e) => void savePref("weekStartsOn", Number(e.target.value), setWeekStart, weekStart)}>
               {WEEKDAY_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -119,7 +107,7 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
               ))}
             </select>
             <p className="mt-1.5 text-xs text-fg-subtle">
-              Used by Plan, the board week view and the agent agenda.
+              For Plan, the week view of a board, and your agents.
             </p>
           </div>
           <div>
@@ -128,7 +116,7 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
               id="dictation-language"
               className={selectCls}
               value={dictLang}
-              onChange={(e) => saveDictationLanguage(e.target.value)}
+              onChange={(e) => void savePref("dictationLanguage", e.target.value, setDictLang, dictLang)}
             >
               {DICTATION_LANGUAGES.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -137,7 +125,7 @@ export function SettingsView({ isManager, isOwner, defaultLanding, weekStartsOn,
               ))}
             </select>
             <p className="mt-1.5 text-xs text-fg-subtle">
-              Uses server-side Whisper when configured; Hebrew prefers an Ivrit/whisper-ivrit capable model. iPhone Safari cannot reliably run Whisper models or background sync on-device.
+              Pick the language you speak. Automatic follows your device.
             </p>
           </div>
         </div>
@@ -229,7 +217,7 @@ function WorkspaceSettings({
             onChange={(e) => setSnapshotLimit(e.target.value)}
             className="max-w-[8rem]"
           />
-          <p className="mt-1.5 text-xs text-fg-subtle">Older board snapshots beyond this are pruned automatically.</p>
+          <p className="mt-1.5 text-xs text-fg-subtle">The oldest are deleted past this number.</p>
         </div>
         <div className="flex justify-end">
           <Button variant="primary" onClick={save} disabled={!dirty || saving} className={cn(!dirty && "opacity-60")}>

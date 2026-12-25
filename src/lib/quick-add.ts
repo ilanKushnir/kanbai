@@ -11,7 +11,7 @@
 // the title; anything we don't understand stays as plain text.
 
 import { ymd, addDays, startOfDay, parseYmd } from "./notes-schedule";
-import type { Priority } from "./constants";
+import { LOCALE, type Priority } from "./constants";
 
 export type QuickAddBoard = { id: string; name: string; slug: string };
 
@@ -161,7 +161,7 @@ export function parseQuickAdd(input: string, boards: QuickAddBoard[] = [], now =
   if (day) {
     const today = ymd(startOfDay(now));
     const tomorrow = ymd(addDays(startOfDay(now), 1));
-    hints.push(day === today ? "Today" : day === tomorrow ? "Tomorrow" : parseYmd(day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
+    hints.push(day === today ? "Today" : day === tomorrow ? "Tomorrow" : parseYmd(day).toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" }));
   }
   if (priority) hints.push(priority[0].toUpperCase() + priority.slice(1));
   if (board) hints.push(board.name);

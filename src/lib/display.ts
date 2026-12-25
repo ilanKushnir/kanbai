@@ -1,4 +1,4 @@
-import { PRIORITY_META, type Priority } from "./constants";
+import { LOCALE, PRIORITY_META, type Priority } from "./constants";
 
 export function priorityMeta(p: string) {
   return PRIORITY_META[(p as Priority)] ?? PRIORITY_META.none;
@@ -42,7 +42,7 @@ export function completionMeta(completedAt: string | null | undefined): { label:
   if (!completedAt) return { label: "Done", tone: "emerald" };
   const d = new Date(completedAt);
   return {
-    label: `Done ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`,
+    label: `Done ${d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" })}`,
     tone: "emerald",
   };
 }
@@ -60,7 +60,7 @@ export function dueMeta(iso: string | null): { label: string; tone: "rose" | "am
   if (days === 1) return { label: "Tomorrow", tone: "amber" };
   if (days <= 6) return { label: `${days}d`, tone: "slate" };
   return {
-    label: due.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+    label: due.toLocaleDateString(LOCALE, { month: "short", day: "numeric" }),
     tone: "slate",
   };
 }

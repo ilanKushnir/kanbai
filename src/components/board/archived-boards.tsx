@@ -59,7 +59,9 @@ export function ArchivedBoards({ boards: initial }: { boards: ArchivedBoard[] })
   return (
     <section className="mt-8">
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
         className="flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-fg-subtle hover:text-fg-muted cursor-pointer"
       >
         <ChevronDown className={cn("h-4 w-4 transition-transform", !open && "-rotate-90")} />
@@ -73,19 +75,19 @@ export function ArchivedBoards({ boards: initial }: { boards: ArchivedBoard[] })
               className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/40 px-3.5 py-2.5"
             >
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tone(b.color).dot }} />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{b.name}</span>
+              <span dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium">{b.name}</span>
               <button
                 onClick={() => restore(b)}
                 disabled={busy === b.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-2 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium hover:bg-surface-2 disabled:opacity-50 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Restore
               </button>
               <button
                 onClick={() => remove(b)}
                 disabled={busy === b.id}
-                aria-label="Delete board"
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-2 hover:text-danger disabled:opacity-50 cursor-pointer"
+                aria-label={`Delete “${b.name}”`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-2 hover:text-danger disabled:opacity-50 cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

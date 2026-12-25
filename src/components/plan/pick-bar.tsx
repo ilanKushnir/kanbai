@@ -48,7 +48,7 @@ export function PickBar({
   const same = day != null && day === item.day;
   return (
     <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-6">
-      <div role="dialog" aria-label="Choose a day" className="w-full max-w-md rounded-2xl border border-border-strong bg-surface p-3 shadow-2xl animate-slide-up-fade">
+      <div role="region" aria-label="Choose a day" className="w-full max-w-md rounded-2xl border border-border-strong bg-surface p-3 shadow-2xl animate-slide-up-fade">
         <div className="flex items-start gap-3">
           <span className={cn("mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl", day ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg kb-pick-armed")}>
             <CalendarPlus className="h-4 w-4" />
@@ -57,7 +57,7 @@ export function PickBar({
             <p className="truncate text-sm font-medium" dir="auto">
               {title}
             </p>
-            <p className="mt-0.5 text-xs text-fg-muted">
+            <p role="status" className="mt-0.5 text-xs text-fg-muted">
               {day ? (
                 <>
                   Plan it for <span className="font-medium text-fg">{dayTitle(day, todayYmd)}</span>?{already && <span className="text-fg-subtle"> · already {already}</span>}
@@ -67,7 +67,7 @@ export function PickBar({
               )}
             </p>
           </div>
-          <button onClick={onClose} className="-mt-1 -mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer" aria-label="Cancel">
+          <button onClick={onClose} type="button" className="-mt-1 -mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer" aria-label="Cancel">
             <X className="h-4 w-4" />
           </button>
         </div>

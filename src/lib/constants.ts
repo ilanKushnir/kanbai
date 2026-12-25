@@ -107,3 +107,6 @@ export const PRIORITY_META: Record<Priority, { label: string; color: string; ran
   high: { label: "High", color: "var(--priority-high)", rank: 3 },
   urgent: { label: "Urgent", color: "var(--priority-urgent)", rank: 4 },
 };
+
+/** The app speaks English whatever the device speaks; dates must match on the server and in the browser. */
+export const LOCALE = "en-US";

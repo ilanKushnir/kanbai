@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeDay, dropInto, moveToPart, nextPlan, parsePlan, partOfDay, type Slot } from "./day-plan";
+import { arrangeDay, dropInto, moveToPart, nextPlan, parsePlan, partOfDay, step, type Slot } from "./day-plan";
 
 const ids = (xs: { item: { id: string } }[]) => xs.map((x) => x.item.id);
 const items = (...xs: string[]) => xs.map((id) => ({ id }));
@@ -88,4 +88,16 @@ test("partOfDay", () => {
   assert.equal(partOfDay(at(8)), "morning");
   assert.equal(partOfDay(at(13)), "afternoon");
   assert.equal(partOfDay(at(20)), "evening");
+});
+
+test("a step up or down swaps with the neighbour, and crosses into the next part of the day", () => {
+  const day = [{ id: "a", part: null }, { id: "b", part: null }, { id: "c", part: "evening" as const }];
+  assert.deepEqual(step(day, "b", -1, false)?.map((e) => e.id), ["b", "a", "c"]);
+  assert.deepEqual(step(day, "a", 1, false)?.map((e) => e.id), ["b", "a", "c"]);
+  assert.equal(step(day, "a", -1, false), null);
+  assert.equal(step(day, "c", 1, true), null);
+  // Split: "b" is followed by the Morning divider, so one step down is Morning.
+  assert.deepEqual(step(day, "b", 1, true), [{ id: "a", part: null }, { id: "b", part: "morning" }, { id: "c", part: "evening" }]);
+  // And "c" steps up over the Evening divider into Afternoon.
+  assert.deepEqual(step(day, "c", -1, true)?.at(-1), { id: "c", part: "afternoon" });
 });

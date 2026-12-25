@@ -22,11 +22,11 @@ import { DateField } from "@/components/ui/date-field";
 import type { SerializedTicket } from "@/lib/serialize";
 import { useCompleteGuard } from "@/components/today/subtasks";
 import { SubtasksSection } from "./ticket-subtasks";
+import { MoveMenu } from "./move-menu";
+import type { AgentLite, ColumnMeta, MemberLite } from "./board-model";
 
-type ColumnMeta = { id: string; name: string; isDone: boolean; subStates: string[] };
+type ColumnLite = Pick<ColumnMeta, "id" | "name" | "isDone" | "subStates">;
 type LabelLite = { id: string; name: string; color: string };
-type AgentLite = { id: string; name: string; color: string; kind: string };
-type MemberLite = { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null };
 
 /** Comments typed but not sent, by ticket: closing the ticket keeps them. */
 const commentDrafts = new Map<string, string>();
@@ -45,7 +45,7 @@ export function TicketModal({
   onDoneComplete,
 }: {
   ticket: SerializedTicket;
-  columns: ColumnMeta[];
+  columns: ColumnLite[];
   labels: LabelLite[];
   agents: AgentLite[];
   /** Everyone who can see this board (managers + shared members) — assignable. */
@@ -70,7 +70,7 @@ export function TicketModal({
   // Finishing with open subtasks asks first (Mark done, or picking a done column).
   const guard = useCompleteGuard();
 
-  async function moveToColumn(c: ColumnMeta, subState: string | null) {
+  async function moveToColumn(c: ColumnLite, subState: string | null) {
     if (c.id === t.columnId && t.subState === subState) return;
     let completeSubtasks = false;
     if (c.isDone && !isDone) {
@@ -277,40 +277,14 @@ export function TicketModal({
           }
         >
           {(close) => (
-            <div className="max-h-[60vh] min-w-[11rem] overflow-y-auto py-1">
-              {columns.map((c) =>
-                c.subStates.length === 0 ? (
-                  <MenuItem
-                    key={c.id}
-                    active={c.id === t.columnId}
-                    onClick={() => {
-                      close();
-                      void moveToColumn(c, null);
-                    }}
-                  >
-                    {c.name}
-                  </MenuItem>
-                ) : (
-                  <div key={c.id}>
-                    <div className="px-2.5 pb-0.5 pt-1.5 text-[0.625rem] font-semibold uppercase tracking-wider text-fg-subtle">
-                      {c.name}
-                    </div>
-                    {c.subStates.map((s) => (
-                      <MenuItem
-                        key={c.id + s}
-                        active={c.id === t.columnId && t.subState === s}
-                        onClick={() => {
-                          close();
-                          void moveToColumn(c, s);
-                        }}
-                      >
-                        <span className="pl-1.5">{s}</span>
-                      </MenuItem>
-                    ))}
-                  </div>
-                ),
-              )}
-            </div>
+            <MoveMenu
+              columns={columns}
+              at={t}
+              onPick={(c, sub) => {
+                close();
+                void moveToColumn(c, sub);
+              }}
+            />
           )}
         </Menu>
           {onMoveToDone && (

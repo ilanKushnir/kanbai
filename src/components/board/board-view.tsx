@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -26,7 +26,8 @@ import { TicketCard } from "./ticket-card";
 import { TicketModal } from "./ticket-modal";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
-import { undoDone } from "@/lib/undo-done";
+import { useLinkedTicket } from "./use-linked-ticket";
+import { useUndoDone } from "./use-undo-done";
 import { canAssignAgent } from "@/lib/display";
 import { type ColumnStage } from "@/lib/column-stage";
 import { insertInNewestFirstOrder, moveInNewestFirstOrder } from "@/lib/board-section-visibility";
@@ -75,7 +76,6 @@ export function BoardView({
   switcher?: React.ReactNode;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
   const { toast } = useToast();
 
   const [cols, setCols] = React.useState<ColumnMeta[]>(() => buildCols(board));
@@ -132,17 +132,7 @@ export function BoardView({
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [router]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(initialTicketId ?? null);
-  // A link to another ticket on the board that's already open.
-  const [linkedId, setLinkedId] = React.useState(initialTicketId);
-  if (initialTicketId !== linkedId) {
-    setLinkedId(initialTicketId);
-    if (initialTicketId) setSelectedId(initialTicketId);
-  }
-  function closeTicket() {
-    setSelectedId(null);
-    if (initialTicketId) router.replace(pathname, { scroll: false });
-  }
+  const [selectedId, setSelectedId, closeTicket] = useLinkedTicket(initialTicketId);
   const [celebrateId, setCelebrateId] = React.useState<string | null>(null);
   const [focusedId, setFocusedId] = React.useState<string | null>(null);
   const liveRef = React.useRef<HTMLDivElement>(null);
@@ -638,6 +628,7 @@ export function BoardView({
   }
 
   const hasDoneColumn = cols.some((c) => c.isDone);
+  const offerUndo = useUndoDone(handleTicketUpdated);
   const finishing = React.useRef(new Set<string>());
   async function quickDone(ticketId: string) {
     const before = ticketsById[ticketId];
@@ -653,21 +644,6 @@ export function BoardView({
     } finally {
       finishing.current.delete(ticketId);
     }
-  }
-
-  function offerUndo(before: SerializedTicket) {
-    toast({
-      title: "Done",
-      description: before.title,
-      variant: "success",
-      actionLabel: "Undo",
-      duration: 7000,
-      onAction: () =>
-        void tracked(() => undoDone(before)).then(handleTicketUpdated, () => {
-          toast({ title: "Couldn't undo", variant: "error" });
-          router.refresh();
-        }),
-    });
   }
 
   async function moveTicketToDone(ticketId: string, opts: { completeSubtasks?: boolean } = {}): Promise<SerializedTicket> {
@@ -736,7 +712,7 @@ export function BoardView({
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [selectedId]);
+  }, [selectedId, setSelectedId]);
 
   React.useEffect(() => {
     if (!focusedId) return;

@@ -1,5 +1,3 @@
-export type AgentLite = { id: string; name: string; color: string; kind: string };
-
 export type AgentFull = {
   id: string;
   name: string;

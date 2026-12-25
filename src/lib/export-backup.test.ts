@@ -17,6 +17,13 @@ test("Exports are scoped to the user's accessible boards and own notes", () => {
   assert.match(exportSvc, /deletedAt: null/);
 });
 
+test("The full backup carries what the settings page promises", () => {
+  // Archived boards and archived tasks too, with subtasks, comments and assignees.
+  assert.match(exportSvc, /archived: undefined/);
+  assert.doesNotMatch(exportSvc, /not: "archived"/);
+  for (const field of [/subtasks: t\.subtasks\.map/, /comments: t\.comments\.map/, /assignees: ticketAssignees\(t\)/]) assert.match(exportSvc, field);
+});
+
 test("Checklist is fully offline-capable and escapes user content", () => {
   // localStorage persistence keyed per export, so ticks survive reopening the file.
   assert.match(exportSvc, /localStorage\.setItem\(KEY/);
@@ -26,8 +33,8 @@ test("Checklist is fully offline-capable and escapes user content", () => {
   // XSS hygiene: titles/bodies run through the escaper; RTL-safe rendering.
   assert.match(exportSvc, /esc\(t\.title\)/);
   assert.match(exportSvc, /dir="auto"/);
-  // Unsorted notes are part of the checklist (the user asked for them explicitly).
-  assert.match(exportSvc, /"Unsorted"/);
+  // Undated tasks are part of the checklist (the user asked for them explicitly).
+  assert.match(exportSvc, /"Inbox"/);
 });
 
 test("Progress import is idempotent and ownership-checked", () => {

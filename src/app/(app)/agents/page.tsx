@@ -13,19 +13,17 @@ export default async function AgentsPage() {
   const ctx = await getContext();
   if (!ctx.isManager) redirect("/today"); // agent management is owner/admin-only
 
-  const agents = await db.agent.findMany({
-    where: { workspaceId: ctx.workspace.id },
-    orderBy: { createdAt: "asc" },
-  });
-
-  // For showing whose agent each one is.
-  const members = (
-    await db.workspaceMember.findMany({
+  const [agents, memberRows, activity] = await Promise.all([
+    db.agent.findMany({ where: { workspaceId: ctx.workspace.id }, orderBy: { createdAt: "asc" } }),
+    // For showing whose agent each one is.
+    db.workspaceMember.findMany({
       where: { workspaceId: ctx.workspace.id },
       include: { user: { select: { id: true, name: true, email: true } } },
       orderBy: { user: { name: "asc" } },
-    })
-  ).map((m) => ({ id: m.user.id, name: m.user.name, email: m.user.email, role: m.role }));
+    }),
+    listActivity({ workspaceId: ctx.workspace.id, limit: 40, actorType: "agent", noteUserId: ctx.user.id }).catch(() => []),
+  ]);
+  const members = memberRows.map((m) => ({ id: m.user.id, name: m.user.name, email: m.user.email, role: m.role }));
 
   const data: AgentFull[] = agents.map((a) => ({
     id: a.id,
@@ -41,8 +39,6 @@ export default async function AgentsPage() {
     lastSeenAt: a.lastSeenAt?.toISOString() ?? null,
     createdAt: a.createdAt.toISOString(),
   }));
-
-  const activity = await listActivity({ workspaceId: ctx.workspace.id, limit: 40, actorType: "agent", noteUserId: ctx.user.id }).catch(() => []);
 
   return <AgentsView agents={data} members={members} me={{ id: ctx.user.id, role: ctx.role }} appUrl={process.env.NEXT_PUBLIC_APP_URL ?? ""} activity={activity} />;
 }

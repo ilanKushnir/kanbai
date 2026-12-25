@@ -154,6 +154,10 @@ export function SwipePager({
   };
 
   const moving = x !== 0 || settling;
+  // A swipe moves the pages without drawing them again.
+  const prev = React.useMemo(() => render(-1), [render]);
+  const current = React.useMemo(() => render(0), [render]);
+  const next = React.useMemo(() => render(1), [render]);
   return (
     <div
       ref={box}
@@ -189,10 +193,10 @@ export function SwipePager({
             className="pointer-events-none absolute top-0 w-full"
             style={o < 0 ? { right: `calc(100% + ${GAP}px)` } : { left: `calc(100% + ${GAP}px)` }}
           >
-            {render(o)}
+            {o < 0 ? prev : next}
           </div>
         ))}
-        {render(0)}
+        {current}
       </div>
     </div>
   );

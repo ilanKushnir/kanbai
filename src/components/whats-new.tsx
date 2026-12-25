@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/brand/Logo";
 import { CHANGELOG, LATEST_RELEASE_VERSION, type ChangelogRelease } from "@/lib/changelog";
@@ -60,12 +60,11 @@ export function WhatsNew({ seenVersion }: { seenVersion: string | null }) {
           </section>
         ))}
 
-      {/* Pinned to the scroller's real bottom edge: sticky insets count from the padding box, so -bottom-5 + pb-5 cover the modal's bottom padding. */}
-      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 border-t border-border bg-surface px-5 pt-3 pb-5">
+      <ModalFooter>
         <Button variant="primary" className="w-full" onClick={dismiss}>
           Got it
         </Button>
-      </div>
+      </ModalFooter>
     </Modal>
   );
 }

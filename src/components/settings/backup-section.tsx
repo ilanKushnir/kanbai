@@ -3,10 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Download, FileCheck2, Upload, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
-import { cn } from "@/lib/utils";
 
 type ImportResult = {
   tickets: number;
@@ -35,14 +34,14 @@ export function BackupSection() {
     try {
       parsed = JSON.parse(raw);
     } catch {
-      toast({ title: "That's not a valid progress file", variant: "error" });
+      toast({ title: "That isn't a progress file", variant: "error" });
       return;
     }
     const { items, extras } = (parsed ?? {}) as { items?: unknown; extras?: unknown };
     const itemList = Array.isArray(items) ? items : [];
     const extraList = Array.isArray(extras) ? extras : [];
     if (itemList.length === 0 && extraList.length === 0) {
-      toast({ title: "No checked items or extra tasks in this file", variant: "error" });
+      toast({ title: "Nothing is ticked or added in this file", variant: "error" });
       return;
     }
     setImporting(true);
@@ -53,7 +52,7 @@ export function BackupSection() {
       const done = res.tickets + res.notes;
       const bits = [
         done ? `${done} item${done === 1 ? "" : "s"} marked done` : "",
-        res.extrasCreated ? `${res.extrasCreated} extra task${res.extrasCreated === 1 ? "" : "s"} added as notes` : "",
+        res.extrasCreated ? `${res.extrasCreated} extra task${res.extrasCreated === 1 ? "" : "s"} added` : "",
       ].filter(Boolean);
       toast({
         title: bits.length ? bits.join(" · ") : "Nothing new to apply",
@@ -64,7 +63,7 @@ export function BackupSection() {
       setPasting(false);
       router.refresh();
     } catch (e) {
-      toast({ title: "Import failed", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      toast({ title: "Couldn't import", description: e instanceof Error ? e.message : undefined, variant: "error" });
     } finally {
       setImporting(false);
     }
@@ -86,21 +85,21 @@ export function BackupSection() {
         <Row
           icon={<FileCheck2 className="h-4 w-4 text-primary" />}
           title="Offline checklist"
-          desc="One HTML file with all your open tickets and notes (incl. Unsorted). Open it anywhere — even with the server down — tick things off, add new tasks as they come up, then import your progress below."
+          desc="One HTML file with all your open tasks and tickets. It works without the server: tick things off, add new tasks, then import your progress below."
         >
-          <Button variant="primary" size="sm" onClick={() => (window.location.href = "/api/export/checklist")}>
+          <a href="/api/export/checklist" download className={buttonClass("secondary", "sm")}>
             <Download className="h-3.5 w-3.5" /> Download
-          </Button>
+          </a>
         </Row>
 
         <Row
           icon={<Download className="h-4 w-4 text-fg-muted" />}
           title="Full backup (JSON)"
-          desc="Every board, ticket and note in one file — for safekeeping before downtime or migrations."
+          desc="Every board, ticket and task in one file, to keep somewhere safe."
         >
-          <Button variant="ghost" size="sm" onClick={() => (window.location.href = "/api/export/backup")}>
+          <a href="/api/export/backup" download className={buttonClass("secondary", "sm")}>
             <Download className="h-3.5 w-3.5" /> Download
-          </Button>
+          </a>
         </Row>
 
         <div className="p-4">
@@ -111,19 +110,21 @@ export function BackupSection() {
             <div className="min-w-0 flex-1 text-sm">
               <div className="font-medium">Import progress</div>
               <div className="text-fg-muted">
-                Back online? Load the progress file from your checklist — finished tickets move to Done and notes get
-                marked complete. Safe to run twice.
+                Load the progress file you saved from the checklist. What you ticked is marked done, and importing the same
+                file twice changes nothing.
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="ghost" disabled={importing} onClick={() => fileRef.current?.click()}>
+                <Button size="sm" variant="secondary" disabled={importing} onClick={() => fileRef.current?.click()}>
                   {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                   Choose file…
                 </Button>
                 <button
+                  type="button"
+                  aria-expanded={pasting}
                   onClick={() => setPasting((p) => !p)}
                   className="text-xs text-fg-subtle underline-offset-2 hover:text-fg hover:underline cursor-pointer"
                 >
-                  {pasting ? "Hide paste box" : "…or paste it"}
+                  {pasting ? "Hide paste box" : "or paste it"}
                 </button>
                 <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={onFile} />
               </div>
@@ -133,13 +134,14 @@ export function BackupSection() {
                     value={pasteText}
                     onChange={(e) => setPasteText(e.target.value)}
                     rows={4}
-                    placeholder='{"kanbai":"progress", … } — paste the copied progress JSON here'
+                    aria-label="Progress file text"
+                    placeholder='{"kanbai":"progress", …}'
                     className="w-full rounded-lg border border-border bg-surface-2/50 p-2 font-mono text-xs outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                   <Button
                     size="sm"
                     variant="primary"
-                    className={cn("mt-1.5", !pasteText.trim() && "opacity-60")}
+                    className="mt-1.5"
                     disabled={!pasteText.trim() || importing}
                     onClick={() => importProgress(pasteText)}
                   >
@@ -150,11 +152,11 @@ export function BackupSection() {
               {result && (
                 <div className="mt-3 rounded-lg bg-surface-2/60 px-3 py-2 text-xs text-fg-muted">
                   <span className="font-medium text-success">
-                    {result.tickets} ticket{result.tickets === 1 ? "" : "s"} + {result.notes} note
+                    {result.tickets} ticket{result.tickets === 1 ? "" : "s"} + {result.notes} task
                     {result.notes === 1 ? "" : "s"} marked done
                   </span>
                   {result.extrasCreated > 0 && (
-                    <> · {result.extrasCreated} extra task{result.extrasCreated === 1 ? "" : "s"} added as notes</>
+                    <> · {result.extrasCreated} extra task{result.extrasCreated === 1 ? "" : "s"} added</>
                   )}
                   {result.alreadyDone > 0 && <> · {result.alreadyDone} already done</>}
                   {result.skipped.length > 0 && (

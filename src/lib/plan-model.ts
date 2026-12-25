@@ -11,6 +11,7 @@
 import { addDays, parseYmd, startOfDay, ymd } from "./notes-schedule";
 import { compareItems, ticketDay, type TaskItem, type TodayNote, type TodayTicket } from "./today-model";
 import { resolveColumnStage } from "./column-stage";
+import { startOfWeek } from "./week-view";
 
 export type PlanEvent = {
   id: string;
@@ -97,24 +98,19 @@ export function ticketStage(t: TodayTicket, columns: Map<string, PlanColumn>) {
 
 // ── Calendar geometry ────────────────────────────────────────────────────────
 
-export function startOfWeekDay(d: Date, weekStartsOn: number): Date {
-  const day = startOfDay(d);
-  return addDays(day, -((day.getDay() - weekStartsOn + 7) % 7));
-}
-
 /** The weeks (rows of 7 days) covering the month of `anchor`. */
 export function monthWeeks(anchor: Date, weekStartsOn: number): Date[][] {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
   const weeks: Date[][] = [];
-  for (let start = startOfWeekDay(first, weekStartsOn); start <= last; start = addDays(start, 7)) {
+  for (let start = startOfWeek(first, weekStartsOn); start <= last; start = addDays(start, 7)) {
     weeks.push(Array.from({ length: 7 }, (_, i) => addDays(start, i)));
   }
   return weeks;
 }
 
 export function weekDays(anchor: Date, weekStartsOn: number): Date[] {
-  const start = startOfWeekDay(anchor, weekStartsOn);
+  const start = startOfWeek(anchor, weekStartsOn);
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 

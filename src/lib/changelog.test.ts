@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CHANGELOG, LATEST_RELEASE_VERSION } from "./changelog";
-import { APP_VERSION } from "./version";
+import { version as APP_VERSION } from "../../package.json";
 import { parseUserSettings } from "./user-settings";
 
 const semver = (v: string) => v.split(".").map(Number);

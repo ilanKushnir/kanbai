@@ -54,7 +54,7 @@ export function SubtaskToggle({ items, open, onClick }: { items: SubtaskItem[]; 
       data-no-drag
       onClick={onClick}
       aria-expanded={open}
-      aria-label={`${done} of ${total} subtasks done — ${open ? "hide" : "show"}`}
+      aria-label={`${done} of ${total} subtasks done, ${open ? "hide" : "show"} them`}
       className={cn(
         "inline-flex items-center gap-1 rounded-full px-1.5 py-px tabular-nums transition-colors duration-150 cursor-pointer",
         done === total ? "text-success" : "text-fg-muted",
@@ -100,7 +100,7 @@ export function SubtaskList({
   return (
     <div className={cn("grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.2,0,0,1)]", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")} inert={!open}>
       <div className="min-h-0 overflow-hidden">
-        <ul className="kb-subtasks mt-1.5 mb-0.5 ms-0.5 space-y-px border-s border-border ps-2.5" data-no-drag>
+        <ul className="mt-1.5 mb-0.5 ms-0.5 space-y-px border-s border-border ps-2.5" data-no-drag>
           {items.map((s) => (
             <SubtaskRow key={s.id} item={s} onEdit={onEdit} readOnly={readOnly} />
           ))}
@@ -114,6 +114,7 @@ export function SubtaskList({
                   value={draft}
                   maxLength={200}
                   placeholder="Add a subtask…"
+                  aria-label="Add a subtask"
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -154,7 +155,7 @@ function SubtaskRow({ item, onEdit, readOnly }: { item: SubtaskItem; onEdit: (e:
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(item.title);
   return (
-    <li className="group/sub flex items-start gap-2 rounded-md py-0.5">
+    <li className="group/sub flex items-start gap-2 rounded-md py-0.5 max-md:py-1.5">
       <button
         type="button"
         disabled={readOnly}
@@ -173,7 +174,7 @@ function SubtaskRow({ item, onEdit, readOnly }: { item: SubtaskItem; onEdit: (e:
           maxLength={200}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur();
             if (e.key === "Escape") {
               e.preventDefault();
               setDraft(item.title);
@@ -186,31 +187,34 @@ function SubtaskRow({ item, onEdit, readOnly }: { item: SubtaskItem; onEdit: (e:
             if (t && t !== item.title) onEdit({ type: "rename", id: item.id, title: t });
             else setDraft(item.title);
           }}
+          aria-label="Subtask"
           className="min-w-0 flex-1 bg-transparent text-[0.875rem] leading-5 text-fg focus:outline-none focus-visible:outline-none"
         />
       ) : (
-        <span
+        <button
+          type="button"
           dir="auto"
+          disabled={readOnly}
           onClick={() => {
-            if (readOnly) return;
             setDraft(item.title);
             setEditing(true);
           }}
+          title={readOnly ? undefined : "Rename"}
           className={cn(
-            "min-w-0 flex-1 text-[0.875rem] leading-5 transition-colors duration-150",
-            item.completed ? "text-fg-subtle line-through decoration-fg-subtle/60" : "text-fg",
+            "min-w-0 flex-1 text-start text-[0.875rem] leading-5 transition-colors duration-150",
+            item.completed ? "text-fg-subtle line-through decoration-fg-subtle" : "text-fg",
             !readOnly && "cursor-text",
           )}
         >
           {item.title}
-        </span>
+        </button>
       )}
       {!readOnly && !editing && (
         <button
           type="button"
           onClick={() => onEdit({ type: "delete", id: item.id })}
           aria-label={`Delete “${item.title}”`}
-          className="grid h-5 w-5 shrink-0 place-items-center rounded text-fg-subtle opacity-0 transition-opacity duration-150 hover:text-danger group-hover/sub:opacity-100 focus-visible:opacity-100 max-md:opacity-60 cursor-pointer"
+          className="relative grid h-5 w-5 shrink-0 place-items-center rounded text-fg-subtle opacity-0 transition-opacity duration-150 hover:text-danger group-hover/sub:opacity-100 focus-visible:opacity-100 max-md:opacity-100 max-md:after:absolute max-md:after:-inset-2 cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -273,14 +277,14 @@ export function useCompleteGuard() {
               type="button"
               autoFocus
               onClick={() => answer("all")}
-              className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-primary-fg transition-[background-color,scale] duration-150 hover:bg-primary-hover active:scale-[0.96] cursor-pointer"
+              className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-primary-fg transition-[background-color,scale] duration-150 hover:bg-primary-hover active:scale-[0.98] cursor-pointer"
             >
               <Check className="h-4 w-4" strokeWidth={2.5} /> Complete everything
             </button>
             <button
               type="button"
               onClick={() => answer("only")}
-              className="h-10 rounded-xl border border-border text-sm font-medium text-fg transition-[background-color,scale] duration-150 hover:bg-surface-2 active:scale-[0.96] cursor-pointer"
+              className="h-10 rounded-xl border border-border text-sm font-medium text-fg transition-[background-color,scale] duration-150 hover:bg-surface-2 active:scale-[0.98] cursor-pointer"
             >
               Just the task, leave them open
             </button>

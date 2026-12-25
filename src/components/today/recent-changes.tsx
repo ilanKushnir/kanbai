@@ -24,17 +24,16 @@ export function RecentChanges({ items, currentUserId }: { items: ActivityItem[];
   return (
     <section className="rounded-2xl border border-border bg-surface px-2 py-2">
       <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-2">
-        <span className="font-display text-[1.1rem] font-medium">Recent changes</span>
-        <div role="tablist" aria-label="Filter changes" className="flex rounded-lg bg-surface-2 p-0.5 text-[0.6875rem]">
+        <h2 className="font-display text-[1.1rem] font-medium">Recent changes</h2>
+        <div role="group" aria-label="Whose changes" className="flex rounded-lg bg-surface-2 p-0.5 text-[0.6875rem]">
           {FILTERS.map((f) => (
             <button
               key={f.key}
               type="button"
-              role="tab"
-              aria-selected={filter === f.key}
+              aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
               className={cn(
-                "rounded-md px-2 py-0.5 transition-colors",
+                "rounded-md px-2 py-0.5 transition-colors max-md:px-3 max-md:py-1.5 cursor-pointer",
                 filter === f.key ? "bg-surface text-fg shadow-sm" : "text-fg-subtle hover:text-fg",
               )}
             >
@@ -44,7 +43,7 @@ export function RecentChanges({ items, currentUserId }: { items: ActivityItem[];
         </div>
       </div>
       {visible.length === 0 ? (
-        <p className="px-2 pb-2 text-xs text-fg-subtle">Nothing changed yet. Added, completed and moved tasks show up here.</p>
+        <p className="px-2 pb-2 text-xs text-fg-subtle">Nothing changed yet. Tasks you or your agent add, finish or move show up here.</p>
       ) : (
         <div className="max-h-[22rem] overflow-y-auto overscroll-contain">
           <ActivityList items={visible} compact showBoard meId={currentUserId} />

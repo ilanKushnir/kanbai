@@ -2,11 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useMounted } from "@/components/ui/layer";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client-api";
 import { type Priority } from "@/lib/constants";
-import { ymd, addDays, startOfDay, parseYmd, dueFromDay } from "@/lib/notes-schedule";
+import { ymd, addDays, parseYmd, dueFromDay } from "@/lib/notes-schedule";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { buildToday, type TaskItem, type TodayAssignee, type TodayNote, type TodayTicket, type TodaySection, type SectionKey, type TodayBoard } from "@/lib/today-model";
 import type { SerializedTicket } from "@/lib/serialize";
@@ -14,6 +13,8 @@ import * as sync from "@/lib/offline/sync-store";
 import { clientId, toTodayTicket, type TodayData } from "@/lib/offline/today-sync";
 import { useFocus } from "@/components/focus-mode";
 import { FocusList } from "./focus-list";
+import { useNow } from "@/components/use-now";
+import { useSyncRefresh } from "@/components/use-sync-refresh";
 import { useCompleteGuard } from "./subtasks";
 import { enqueueSubtaskEdit } from "@/lib/offline/subtask-edits";
 import { moveToPart, nextPlan, partOfDay, type DayPart, type DayPlans, type PlanEntry } from "@/lib/day-plan";
@@ -59,10 +60,7 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
   const { toast } = useToast();
   const [open, setOpen] = React.useState<Record<SectionKey, boolean>>(SECTION_DEFAULT_OPEN);
   const [othersOpen, setOthersOpen] = React.useState(false);
-  // The server's clock until mounted, so both renders agree; then this device's.
-  const [clock, setNow] = React.useState(() => new Date());
-  const serverNow = React.useMemo(() => new Date(initialNow), [initialNow]);
-  const now = useMounted() ? clock : serverNow;
+  const now = useNow(initialNow);
 
   // Offline-first: the list is the synced store (last server state + queued
   // edits, persisted on this device). The server render seeds it; a render
@@ -78,41 +76,7 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
   const data = snap.data ?? server;
   const { tickets, notes, boards, plans } = data;
 
-  // Pull fresh server state once the outbox drains, when the network returns
-  // to a stale page, and after a rejected edit. Never while offline: a failed
-  // RSC fetch makes Next fall back to a full page load.
-  React.useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const refreshSoon = () => {
-      if (t) clearTimeout(t);
-      t = setTimeout(() => {
-        if (sync.getSnapshot().status.online) router.refresh();
-      }, 400);
-    };
-    const off = sync.onSyncEvent((e) => {
-      if (e.type === "rejected") {
-        toast({ title: "Couldn't sync a change", description: e.message, variant: "error" });
-      }
-      refreshSoon();
-    });
-    return () => {
-      off();
-      if (t) clearTimeout(t);
-    };
-  }, [router, toast]);
-
-  // Roll the day over at midnight without a reload.
-  React.useEffect(() => {
-    const tick = () => setNow(new Date());
-    const msToMidnight = addDays(startOfDay(new Date()), 1).getTime() - Date.now() + 500;
-    const t = setTimeout(tick, msToMidnight);
-    const onVis = () => document.visibilityState === "visible" && tick();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, [now]);
+  useSyncRefresh();
 
   const model = React.useMemo(() => buildToday({ tickets, notes, now, meId, plans }), [tickets, notes, now, meId, plans]);
   const todayYmd = model.todayYmd;
@@ -270,7 +234,7 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
     // Promoting creates a numbered ticket server-side: online only.
     const { status } = sync.getSnapshot();
     if (!status.online || status.pending > 0) {
-      toast({ title: "Needs a connection", description: "Moving to a board works once your changes have synced.", variant: "error" });
+      toast({ title: "You need to be online for this", description: "Try again once your changes have synced.", variant: "error" });
       return;
     }
     try {
@@ -312,7 +276,10 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
     if (parsed.board) {
       const board = boards.find((x) => x.id === parsed.board!.id)!;
       const column = board.columns.find((c) => !c.isDone) ?? board.columns[0];
-      if (!column) return;
+      if (!column) {
+        toast({ title: `${board.name} has no columns`, description: "Add a column to it first, or leave the board out.", variant: "error" });
+        throw new Error("no column");
+      }
       const dueDate = dueFromDay(day);
       sync.enqueue({
         kind: "ticket.create",
@@ -380,12 +347,13 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
         model={model}
         now={now}
         name={userName}
-        renderRow={(it, showDay) => (
+        renderRow={(it, showDay, step) => (
           <Row
             item={it}
             todayYmd={todayYmd}
             boards={boards}
             showDay={showDay}
+            step={step}
             quiet
             highlight={focusId === it.id}
             onToggleDone={toggleDone}
@@ -405,7 +373,7 @@ export function TodayView({ syncScope, tickets: initialTickets, notes: initialNo
               items={section.items}
               split={split.isSplit(key)}
               nowPart={key === "today" ? nowPart : null}
-              renderRow={(it) => renderRow(it, false)}
+              renderRow={(it, step) => renderRow(it, false, step)}
               onArrange={(entries) => arrange(section, entries)}
             />
           );

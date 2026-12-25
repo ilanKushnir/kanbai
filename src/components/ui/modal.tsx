@@ -6,6 +6,11 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLayer, useMounted } from "./layer";
 
+/** Buttons pinned to the bottom edge of a scrolling dialog: sticky insets count from the padding box, so the offsets cover the dialog's own bottom padding. */
+export function ModalFooter({ children }: { children: React.ReactNode }) {
+  return <div className="sticky -bottom-[var(--sheet-pb)] -mx-5 -mb-[var(--sheet-pb)] mt-4 border-t border-border bg-surface px-5 pt-3 pb-[var(--sheet-pb)]">{children}</div>;
+}
+
 export function Modal({
   open,
   onClose,
@@ -126,7 +131,7 @@ export function Modal({
             )}
           </div>
         )}
-        <div className={cn("grow overflow-y-auto overscroll-contain px-5 pb-5", !(title || !hideClose) && "pt-5")}>{children}</div>
+        <div className={cn("grow overflow-y-auto overscroll-contain px-5 pb-[var(--sheet-pb)]", !(title || !hideClose) && "pt-5")}>{children}</div>
       </div>
     </div>,
     document.body,

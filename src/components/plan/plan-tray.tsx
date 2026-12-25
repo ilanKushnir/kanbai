@@ -68,20 +68,20 @@ export function Tray({
           ) : (
             <span className="flex items-center gap-1 text-[0.6875rem] text-fg-subtle">
               <GripVertical className="h-3 w-3" />
-              <span className="lg:hidden">hold &amp; drag, or tap</span>
+              <span className="lg:hidden">hold and drag, or tap</span>
               <span className="hidden lg:inline">drag onto a day, or</span>
               <CalendarPlus className="h-3 w-3" />
             </span>
           )}
         </div>
-        <div role="tablist" className="mt-2.5 flex rounded-xl bg-surface-2 p-0.5 text-[0.8125rem]">
+        <div role="group" aria-label="Show" className="mt-2.5 flex rounded-xl bg-surface-2 p-0.5 text-[0.8125rem]">
           {(["tasks", "tickets"] as const).map((t) => (
             <button
               key={t}
-              role="tab"
-              aria-selected={tab === t}
+              type="button"
+              aria-pressed={tab === t}
               onClick={() => onTab(t)}
-              className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1 capitalize transition-colors cursor-pointer", tab === t ? "bg-surface text-fg shadow-sm" : "text-fg-subtle hover:text-fg")}
+              className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1 capitalize max-md:py-2 transition-colors cursor-pointer", tab === t ? "bg-surface text-fg shadow-sm" : "text-fg-subtle hover:text-fg")}
             >
               {t}
               <span className="text-[0.6875rem] tabular-nums text-fg-subtle">{counts[t]}</span>
@@ -130,9 +130,11 @@ export function Tray({
 function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        "inline-flex max-w-[10rem] items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[0.6875rem] transition-colors cursor-pointer",
+        "inline-flex max-w-[10rem] items-center gap-1 truncate rounded-full border px-2.5 py-0.5 text-[0.6875rem] transition-colors max-md:py-1.5 cursor-pointer",
         active ? "border-fg bg-fg text-bg" : "border-border text-fg-muted hover:border-border-strong hover:text-fg",
       )}
     >
@@ -175,12 +177,12 @@ function TrayItem({
     <div
       {...drag.source(item)}
       className={cn(
-        "group/tray flex cursor-grab items-center gap-1 rounded-xl border py-1.5 pr-1 pl-0.5 transition-[background-color,border-color,opacity]",
+        "group/tray flex cursor-grab items-center gap-1 rounded-xl border py-1.5 pe-1 ps-0.5 transition-[background-color,border-color,opacity]",
         picked ? "border-primary bg-primary-soft/60" : "border-transparent bg-surface-2/60 hover:border-border hover:bg-surface-2",
         lifted && "opacity-30",
       )}
     >
-      <GripVertical className="h-4 w-4 shrink-0 text-fg-subtle/50 transition-colors group-hover/tray:text-fg-muted" aria-hidden />
+      <GripVertical className="h-4 w-4 shrink-0 text-fg-subtle transition-colors group-hover/tray:text-fg-muted" aria-hidden />
       <div className="min-w-0 flex-1 py-0.5" dir={textDirection(title)}>
         {ticket ? (
           <button type="button" onClick={() => onOpenTicket(ticket.id)} className="line-clamp-2 block w-full text-start text-[0.8125rem] leading-5 text-fg cursor-pointer hover:underline" title={title}>
@@ -209,7 +211,7 @@ function TrayItem({
         type="button"
         data-no-drag
         onClick={() => onPick(item)}
-        aria-label="Choose a day"
+        aria-label={`Choose a day for “${title}”`}
         title="Choose a day"
         aria-pressed={picked}
         className={cn(

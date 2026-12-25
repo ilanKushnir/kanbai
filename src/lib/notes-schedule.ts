@@ -9,6 +9,8 @@
 // tomorrow arrives, with no cron and no timezone drift. This file is the single
 // source of truth and is safe to import on both the client and the server.
 
+import { LOCALE } from "./constants";
+
 export type SectionKind = "today" | "day" | "next_week" | "later_this_month" | "next_month" | "long_term" | "general";
 
 export type NoteSection = {
@@ -90,7 +92,7 @@ export function buildSchedule(now: Date, weekStartsOn = 0): Schedule {
     {
       key: "today",
       label: "Today",
-      sublabel: today.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+      sublabel: today.toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" }),
       day: todayYmd,
       kind: "today",
     },
@@ -101,8 +103,8 @@ export function buildSchedule(now: Date, weekStartsOn = 0): Schedule {
     const d = addDays(today, i);
     sections.push({
       key: `day:${ymd(d)}`,
-      label: i === 1 ? "Tomorrow" : d.toLocaleDateString(undefined, { weekday: "long" }),
-      sublabel: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      label: i === 1 ? "Tomorrow" : d.toLocaleDateString(LOCALE, { weekday: "long" }),
+      sublabel: d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" }),
       day: ymd(d),
       kind: "day",
     });
@@ -115,7 +117,7 @@ export function buildSchedule(now: Date, weekStartsOn = 0): Schedule {
 
   // Coarse buckets carry their real landing dates as sublabels, so both the
   // resting header and the mid-drag landing band say exactly where a note goes.
-  const md = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const md = (d: Date) => d.toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 
   sections.push({
     key: "next_week",

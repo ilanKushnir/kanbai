@@ -3,16 +3,20 @@ import { descriptionToPlainText } from "@/lib/description";
 import { boardWhereForContext } from "@/lib/authz";
 import { parseSubStates } from "@/lib/substates";
 import { ymdInTz } from "@/lib/tz";
+import { parseYmd } from "@/lib/notes-schedule";
+import { LOCALE } from "@/lib/constants";
 import { htmlToPlainText } from "@/lib/utils";
 import { textDirection } from "@/lib/text-direction";
+import { parseSubtasks } from "@/lib/subtask-list";
+import { ticketAssignees, ticketInclude } from "@/lib/serialize";
 import type { Context } from "@/lib/auth";
 
 /**
  * Backup & offline-checklist export.
  *
  * Two artifacts, one gathering pass:
- *  - Full JSON backup: every board/column/ticket/label + every note of the
- *    current user — for safekeeping while the server is down or migrating.
+ *  - Full JSON backup: every board (archived ones too), column and ticket with
+ *    its subtasks, comments and assignees, and every task of the current user.
  *  - Offline checklist: a single self-contained HTML file listing every OPEN
  *    ticket and note. It runs entirely from the file (works over file:// with
  *    no server), persists checkbox state in localStorage, and can emit a small
@@ -28,7 +32,11 @@ type ExportTicket = {
   subState: string | null;
   dueDate: string | null;
   done: boolean;
+  completedAt: string | null;
   labels: string[];
+  assignees: string[];
+  subtasks: { title: string; completed: boolean }[];
+  comments: { author: string; body: string; createdAt: string }[];
   createdAt: string;
 };
 
@@ -40,7 +48,7 @@ type ExportColumn = {
   tickets: ExportTicket[];
 };
 
-type ExportBoard = { id: string; name: string; slug: string; columns: ExportColumn[] };
+type ExportBoard = { id: string; name: string; slug: string; archived: boolean; columns: ExportColumn[] };
 
 type ExportNote = {
   id: string;
@@ -50,6 +58,7 @@ type ExportNote = {
   priority: string;
   pinned: boolean;
   status: string;
+  subtasks: { title: string; completed: boolean }[];
   createdAt: string;
 };
 
@@ -65,20 +74,20 @@ export type ExportData = {
 
 export async function gatherExportData(ctx: Context): Promise<ExportData> {
   const boards = await db.board.findMany({
-    where: { ...boardWhereForContext(ctx), archived: false },
-    orderBy: { position: "asc" },
+    where: { ...boardWhereForContext(ctx), archived: undefined },
+    orderBy: [{ archived: "asc" }, { position: "asc" }],
     include: {
       columns: { orderBy: { position: "asc" } },
       tickets: {
         where: { deletedAt: null },
         orderBy: { position: "asc" },
-        include: { labels: { include: { label: true } } },
+        include: ticketInclude,
       },
     },
   });
 
   const notes = await db.note.findMany({
-    where: { userId: ctx.user.id, deletedAt: null, status: { not: "archived" } },
+    where: { userId: ctx.user.id, deletedAt: null },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
   });
 
@@ -92,6 +101,7 @@ export async function gatherExportData(ctx: Context): Promise<ExportData> {
       id: b.id,
       name: b.name,
       slug: b.slug,
+      archived: b.archived,
       columns: b.columns.map((c) => ({
         id: c.id,
         name: c.name,
@@ -108,7 +118,11 @@ export async function gatherExportData(ctx: Context): Promise<ExportData> {
             subState: t.subState,
             dueDate: t.dueDate ? ymdInTz(t.dueDate) : null,
             done: c.isDone,
+            completedAt: t.completedAt?.toISOString() ?? null,
             labels: t.labels.map((l) => l.label.name),
+            assignees: ticketAssignees(t).map((a) => a.name),
+            subtasks: t.subtasks.map(({ title, completed }) => ({ title, completed })),
+            comments: t.comments.map((x) => ({ author: x.authorName, body: x.body, createdAt: x.createdAt.toISOString() })),
             createdAt: t.createdAt.toISOString(),
           })),
       })),
@@ -121,6 +135,7 @@ export async function gatherExportData(ctx: Context): Promise<ExportData> {
       priority: n.priority,
       pinned: n.pinned,
       status: n.status,
+      subtasks: parseSubtasks(n.subtasks).map(({ title, completed }) => ({ title, completed })),
       createdAt: n.createdAt.toISOString(),
     })),
   };
@@ -169,20 +184,21 @@ function noteRow(n: ExportNote): string {
 
 /** Group label for a note's scheduled day, relative to the export date. */
 function noteGroup(day: string | null, today: string): string {
-  if (!day) return "Unsorted";
+  if (!day) return "Inbox";
   if (day < today) return "Overdue";
   if (day === today) return "Today";
   return day;
 }
 
 export function buildChecklistHtml(data: ExportData): string {
-  const today = data.exportedAt.slice(0, 10);
+  const today = ymdInTz(new Date(data.exportedAt));
   const exportId = data.exportedAt.replace(/\D/g, "").slice(0, 14); // yyyymmddhhmmss
 
   // Open tickets only, grouped board → column (done columns excluded entirely).
   // Each board is a <details> so long exports fold down to a scannable list —
   // works with zero JS; the script only persists the open/closed choice.
-  const boardSections = data.boards
+  const boards = data.boards.filter((b) => !b.archived);
+  const boardSections = boards
     .map((b) => {
       const open = b.columns.filter((c) => !c.isDone).reduce((n, c) => n + c.tickets.length, 0);
       const cols = b.columns
@@ -213,7 +229,7 @@ export function buildChecklistHtml(data: ExportData): string {
     .filter(Boolean)
     .join("");
 
-  // Open notes grouped by schedule; Overdue → Today → future days → Unsorted.
+  // Open notes grouped by schedule; Overdue, Today, future days, Inbox.
   const openNotes = data.notes.filter((n) => !n.doneOn && n.status === "inbox");
   const groups = new Map<string, ExportNote[]>();
   for (const n of openNotes) {
@@ -222,7 +238,7 @@ export function buildChecklistHtml(data: ExportData): string {
     groups.get(g)!.push(n);
   }
   const order = (g: string) =>
-    g === "Overdue" ? "0" : g === "Today" ? "1" : g === "Unsorted" ? "9" : `2${g}`;
+    g === "Overdue" ? "0" : g === "Today" ? "1" : g === "Inbox" ? "9" : `2${g}`;
   const noteSections = [...groups.entries()]
     .sort((a, b) => order(a[0]).localeCompare(order(b[0])))
     .map(
@@ -231,25 +247,24 @@ export function buildChecklistHtml(data: ExportData): string {
     )
     .join("");
 
-  const openTicketCount = data.boards.reduce(
+  const openTicketCount = boards.reduce(
     (n, b) => n + b.columns.filter((c) => !c.isDone).reduce((m, c) => m + c.tickets.length, 0),
     0,
   );
   const total = openTicketCount + openNotes.length;
-  const niceDate = new Date(data.exportedAt).toDateString();
+  const niceDate = parseYmd(today).toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0a0b10">
+<meta name="theme-color" content="#000000">
 <title>KanbAi checklist · ${esc(today)}</title>
 <style>
   :root{color-scheme:dark light;
-    --bg:#0a0b10;--panel:#12151c;--panel-2:#171a22;--line:#20242e;--line-2:#2c3140;
-    --fg:#e9ebf1;--muted:#8b91a0;--faint:#6b7180;
-    --iris:#837ffb;--iris-deep:#6d5dfb;--green:#2fd896;--green-deep:#10b981}
+    --bg:#000;--panel:#111;--panel-2:#1a1a1a;--line:#262626;--line-2:#3d3d3d;--box:#6e6e6e;
+    --fg:#f5f5f5;--muted:#a6a6a6;--faint:#8c8c8c;--accent:#ff5c2e;--danger:#ff7070}
   *{box-sizing:border-box;margin:0}
   html{-webkit-text-size-adjust:100%}
   body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);padding:0 14px 24px;max-width:720px;margin:0 auto}
@@ -258,18 +273,18 @@ export function buildChecklistHtml(data: ExportData): string {
   h1 .ws{color:var(--muted);font-weight:500;font-size:13px}
   .sub{color:var(--muted);font-size:12px;margin-top:2px}
   .meter{height:5px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
-  .meter i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--iris-deep),var(--green));transition:width .25s ease}
+  .meter i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .25s ease}
   .bar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
   button{font:600 13px/1 inherit;padding:9px 14px;border-radius:10px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--fg);cursor:pointer;touch-action:manipulation}
-  button.primary{background:var(--iris-deep);border-color:var(--iris-deep);color:#fff}
+  button.primary{background:var(--fg);border-color:var(--fg);color:var(--bg)}
   button:active{transform:translateY(1px)}
-  #done-count{color:var(--green);font-variant-numeric:tabular-nums;font-weight:600}
+  #done-count{color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
   details.help{margin-top:8px;font-size:12px;color:var(--muted)}
   details.help summary{cursor:pointer;list-style:none;color:var(--faint)}
-  details.help summary::before{content:"ⓘ ";}
+  details.help summary{text-decoration:underline;text-underline-offset:3px}
   details.help p{margin-top:6px;line-height:1.55}
   section{margin-bottom:20px}
-  .sec-title{font-size:13px;font-weight:700;letter-spacing:.02em;color:#c7cad3;display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .sec-title{font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--fg);display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:8px}
   .sec-title em{font-style:normal;font-weight:600;color:var(--faint);font-size:12px}
   details.board{margin-bottom:14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 55%,transparent);overflow:hidden}
   details.board summary{display:flex;align-items:center;gap:9px;list-style:none;cursor:pointer;padding:11px 14px;user-select:none;-webkit-user-select:none}
@@ -288,9 +303,10 @@ export function buildChecklistHtml(data: ExportData): string {
   label{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;transition:opacity .15s,background .15s,border-color .15s}
   label:hover{background:var(--panel-2)}
   input[type=checkbox]{position:absolute;opacity:0;pointer-events:none}
-  .box{flex:none;width:22px;height:22px;border-radius:8px;border:1.5px solid #4a5063;margin-top:0;display:grid;place-items:center;transition:all .15s}
-  input:checked~.box{background:var(--green-deep);border-color:var(--green-deep)}
-  input:checked~.box::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+  .box{flex:none;width:22px;height:22px;border-radius:8px;border:1.5px solid var(--box);margin-top:0;display:grid;place-items:center;transition:all .15s}
+  input:checked~.box{background:var(--fg);border-color:var(--fg)}
+  input:focus-visible~.box,button:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+  input:checked~.box::after{content:"";width:6px;height:11px;border:solid var(--bg);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
   .txt{flex:1;min-width:0;overflow-wrap:break-word;white-space:pre-line}
   input:checked~.txt{opacity:.45;text-decoration:line-through}
   .txt small{display:block;white-space:normal;color:var(--muted);font-size:11.5px;margin-top:2px;text-decoration:none}
@@ -298,15 +314,13 @@ export function buildChecklistHtml(data: ExportData): string {
   /* Extras — local-only tasks added from this file, saved in this browser */
   #extras-empty{color:var(--faint);font-size:12.5px;padding:2px 2px 6px}
   .x-del{flex:none;align-self:center;border:0;background:none;color:var(--faint);font-size:16px;line-height:1;padding:4px 6px;border-radius:8px;cursor:pointer}
-  .x-del:hover{color:#ff6b82;background:color-mix(in srgb,#ff6b82 12%,transparent)}
+  .x-del:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
   .adder{display:flex;gap:8px;margin-top:8px}
   .adder input{flex:1;min-width:0;font:15px/1.4 inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line-2);background:var(--panel);color:var(--fg);outline:none}
-  .adder input:focus{border-color:var(--iris)}
+  .adder input:focus{border-color:var(--fg)}
   footer{color:var(--faint);font-size:12px;text-align:center;padding:24px 0 8px}
   @media (prefers-color-scheme: light){
-    :root{--bg:#f7f8fb;--panel:#fff;--panel-2:#f2f3f7;--line:#e5e7ef;--line-2:#d3d6e2;--fg:#171a22;--muted:#5c6173;--faint:#8b90a3;--iris:#6d5dfb;--green:#0ea96b}
-    button.primary{color:#fff}
-    .sec-title{color:#3d414d}
+    :root{--bg:#f2f2f2;--panel:#fff;--panel-2:#f5f5f5;--line:#e3e3e3;--line-2:#c6c6c6;--box:#8a8a8a;--fg:#0a0a0a;--muted:#525252;--faint:#686868;--accent:#d63a0e;--danger:#b92a2a}
   }
 </style>
 </head>
@@ -321,16 +335,15 @@ export function buildChecklistHtml(data: ExportData): string {
   </div>
   <details class="help">
     <summary>How this works</summary>
-    <p>Work through this list anywhere — no server needed. Ticks and any tasks you add under <b>My extra tasks</b>
-    are saved in this browser automatically, for as long as you need. When KanbAi is back up, download the progress
-    file (or copy it) and import it in <b>Settings → Backup</b>: finished tickets move to Done, finished notes get
-    marked complete, and your extra tasks come in as fresh notes.</p>
+    <p>This list works without the server. What you tick or add is saved in this browser. When KanbAi is back,
+    download the progress file or copy it, then import it in Settings, under Backup: what you ticked is marked done,
+    and the tasks you added go to your Inbox.</p>
   </details>
 </header>
-${noteSections ? `<section><div class="sec-title">Notes <em>${openNotes.length}</em></div>${noteSections}</section>` : ""}
+${noteSections ? `<section><div class="sec-title">Tasks <em>${openNotes.length}</em></div>${noteSections}</section>` : ""}
 <section>
-  <div class="sec-title">My extra tasks <em id="x-count">0</em></div>
-  <div id="extras-empty">Anything new that comes up while you're offline — add it here, it survives reopening this file and imports back into KanbAi as notes.</div>
+  <div class="sec-title">Added here <em id="x-count">0</em></div>
+  <div id="extras-empty">Something new came up? Add it here and it comes back to KanbAi with your progress.</div>
   <ul id="extras"></ul>
   <div class="adder">
     <input id="x-input" dir="auto" type="text" maxlength="10000" placeholder="Add a task…" enterkeyhint="done" autocomplete="off">
@@ -460,7 +473,7 @@ ${boardSections}
   document.getElementById("cp").addEventListener("click", function(){
     var txt = progressJson();
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(function(){ alert("Progress copied — paste it into Settings → Backup → Import."); });
+      navigator.clipboard.writeText(txt).then(function(){ alert("Copied. Paste it in Settings, under Backup."); });
     } else {
       prompt("Copy this JSON:", txt);
     }

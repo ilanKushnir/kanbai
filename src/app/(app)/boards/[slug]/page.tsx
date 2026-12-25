@@ -49,7 +49,8 @@ export default async function BoardPage({
     notFound();
   }
 
-  const agentRows = await db.agent.findMany({
+  const [agentRows, members] = await Promise.all([
+    db.agent.findMany({
     where: { workspaceId: ctx.workspace.id, status: "active" },
     select: {
       id: true,
@@ -60,11 +61,12 @@ export default async function BoardPage({
       ownerUser: { select: { name: true } },
     },
     orderBy: { createdAt: "asc" },
-  });
+    }),
+    // Humans this board's tickets can be assigned to: managers + shared members.
+    boardAssigneeUsers(board.id),
+  ]);
   const agents = agentRows.map(({ ownerUser, ...a }) => ({ ...a, ownerName: ownerUser?.name ?? null }));
 
-  // Humans this board's tickets can be assigned to: managers + shared members.
-  const members = await boardAssigneeUsers(board.id);
   const { weekStartsOn } = parseUserSettings(ctx.user.settings);
 
   const total = board.columns.reduce((s, c) => s + c.tickets.length, 0);
@@ -99,7 +101,7 @@ export default async function BoardPage({
             )}
           </div>
         </div>
-        {board.description && <p className="mt-1 text-sm text-fg-muted">{board.description}</p>}
+        {board.description && <p dir="auto" className="mt-1 text-sm text-fg-muted">{board.description}</p>}
       </header>
 
       <div className="min-h-0 flex-1">

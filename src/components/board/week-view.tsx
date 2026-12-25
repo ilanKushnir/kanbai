@@ -3,10 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, CalendarX2, ChevronLeft, ChevronRight, CircleCheck } from "lucide-react";
+import type { AgentLite, MemberLite } from "./board-model";
 import { TicketModal } from "./ticket-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { api } from "@/lib/client-api";
 import { cn } from "@/lib/utils";
+import { LOCALE } from "@/lib/constants";
+import { useLinkedTicket } from "./use-linked-ticket";
+import { useUndoDone } from "./use-undo-done";
 import { priorityMeta, assigneeLabel, canAssignAgent, cardAssignees } from "@/lib/display";
 import { addDays, parseYmd, ymd } from "@/lib/notes-schedule";
 import {
@@ -20,17 +24,6 @@ import {
 } from "@/lib/week-view";
 import type { BoardData } from "@/lib/services/boards";
 import type { SerializedTicket } from "@/lib/serialize";
-
-type AgentLite = {
-  id: string;
-  name: string;
-  color: string;
-  kind: string;
-  /** Owned agents are only assignable by their owner; null = workspace agent. */
-  ownerUserId: string | null;
-  ownerName: string | null;
-};
-type MemberLite = { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null };
 
 /** Undated tickets shown before the tray offers to reveal the rest. */
 const UNSCHEDULED_VISIBLE_LIMIT = 10;
@@ -63,6 +56,7 @@ export function WeekView({
   members = [],
   currentUser,
   weekStartsOn = 0,
+  initialTicketId,
   switcher,
 }: {
   board: BoardData;
@@ -70,13 +64,15 @@ export function WeekView({
   members?: MemberLite[];
   currentUser?: { id: string; name: string } | null;
   weekStartsOn?: number;
+  initialTicketId?: string;
   switcher?: React.ReactNode;
 }) {
   const router = useRouter();
   const [ticketsById, setTicketsById] = React.useState<Record<string, SerializedTicket>>(() =>
     buildTicketsById(board),
   );
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedId, setSelectedId, closeTicket] = useLinkedTicket(initialTicketId);
+  const offerUndo = useUndoDone(handleTicketUpdated);
   const [weekStart, setWeekStart] = React.useState<string>(() => ymd(startOfWeek(new Date(), weekStartsOn)));
   const [showAllUnscheduled, setShowAllUnscheduled] = React.useState(false);
   const [todayFlash, setTodayFlash] = React.useState(0);
@@ -85,8 +81,8 @@ export function WeekView({
   const settleTimerRef = React.useRef<number | null>(null);
   const pendingTodayFocusRef = React.useRef(false);
   // Tickets deleted locally but possibly still present in a stale server board:
-  // a refresh on refocus can race the DELETE and deliver a board that still carries the just-deleted ticket. Tombstoned
-  // ids stay hidden until the server board no longer contains them.
+  // a refresh on refocus can race the DELETE. Tombstoned ids stay hidden until
+  // the server board no longer contains them.
   const [removedIds, setRemovedIds] = React.useState<ReadonlySet<string>>(new Set());
 
   // Server truth changed (focus revalidation, an agent filing tickets) →
@@ -233,7 +229,7 @@ export function WeekView({
   // Arrow keys page between weeks (skipped while typing or a dialog is open).
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
       const ae = document.activeElement as HTMLElement | null;
       if (e.defaultPrevented || ae?.matches("input, textarea, select, [contenteditable=true]")) return;
       if (document.querySelector("[role=dialog], [role=menu]")) return;
@@ -255,7 +251,7 @@ export function WeekView({
       delete mm[id];
       return mm;
     });
-    setSelectedId(null);
+    closeTicket();
     // Converge with server truth (and let other views drop the card too).
     router.refresh();
   }
@@ -326,6 +322,8 @@ export function WeekView({
             <section
               key={start}
               data-week-panel={start}
+              // The neighbours are there to swipe to, not to tab into.
+              inert={start !== weekStart}
               aria-label={`Week of ${weekRangeLabel(panelDays)}`}
               className="relative w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-4 pb-6 md:px-6 lg:px-8"
             >
@@ -339,7 +337,7 @@ export function WeekView({
                       key={d.ymd}
                       data-day={d.ymd}
                       tabIndex={-1}
-                      aria-label={d.date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+                      aria-label={d.date.toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" })}
                       className={cn(
                         "relative flex min-h-[7rem] flex-col gap-1.5 rounded-2xl border p-2 outline-none xl:min-h-[14rem]",
                         isToday ? "kb-today" : "border-border bg-surface-2/60",
@@ -357,7 +355,7 @@ export function WeekView({
                             isToday ? "text-primary" : "text-fg-subtle",
                           )}
                         >
-                          {d.date.toLocaleDateString(undefined, { weekday: "short" })}
+                          {d.date.toLocaleDateString(LOCALE, { weekday: "short" })}
                         </span>
                         <span className={cn("text-sm font-semibold tabular-nums", isToday && "text-primary")}>
                           {d.date.getDate()}
@@ -386,7 +384,7 @@ export function WeekView({
                     <span className="ml-auto tabular-nums">{openUnscheduled.length}</span>
                   </header>
                   {openUnscheduled.length === 0 ? (
-                    <p className="px-1 pb-1 text-xs text-fg-subtle">Every open card has a due date.</p>
+                    <p className="px-1 pb-1 text-xs text-fg-subtle">Every open ticket has a due date.</p>
                   ) : (
                     <>
                       <div className="flex flex-col gap-1.5 xl:grid xl:grid-cols-4 xl:gap-2 2xl:grid-cols-5">
@@ -414,7 +412,7 @@ export function WeekView({
               {panelDue === 0 && (
                 <p className="mt-4 flex items-center justify-center gap-2 text-sm text-fg-subtle">
                   <CalendarDays className="h-4 w-4" />
-                  Nothing due this week — cards with a due date land on their day.
+                  Nothing is due this week. Tickets with a due date show on their day.
                 </p>
               )}
             </section>
@@ -432,10 +430,11 @@ export function WeekView({
           agents={agents.filter((a) => canAssignAgent(a, currentUser?.id))}
           members={members}
           currentUser={currentUser}
-          onClose={() => setSelectedId(null)}
+          onClose={closeTicket}
           onUpdated={handleTicketUpdated}
           onDeleted={handleTicketDeleted}
           onMoveToDone={(opts) => moveTicketToDone(selectedTicket.id, opts)}
+          onDoneComplete={offerUndo}
         />
       )}
     </div>
@@ -459,8 +458,8 @@ function WeekCard({
     <button
       onClick={onClick}
       className={cn(
-        "rounded-xl border border-border bg-surface p-2 text-start shadow-card transition-all",
-        "hover:border-border-strong hover:shadow-md hover:-translate-y-px active:translate-y-0 cursor-pointer",
+        "rounded-xl border border-border bg-surface p-2 text-start shadow-card transition-[border-color,box-shadow] duration-150",
+        "hover:border-border-strong hover:shadow-md cursor-pointer",
         ticket.done && "opacity-70",
       )}
     >

@@ -28,6 +28,8 @@ export function OtherWorkspaceBoards({ groups, className }: { groups: OtherWorks
     setBusy(board.id);
     try {
       await api("/api/workspaces/switch", { body: { workspaceId } });
+      // A full load, so nothing cached from the other workspace stays.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`/boards/${board.slug}`);
     } catch (e) {
       setBusy(null);
@@ -44,7 +46,7 @@ export function OtherWorkspaceBoards({ groups, className }: { groups: OtherWorks
             <span dir="auto" className="min-w-0 truncate normal-case tracking-normal text-[0.8125rem]">
               {g.workspaceName}
             </span>
-            <span aria-hidden className="font-medium text-fg-subtle/80">({g.boards.length})</span>
+            <span aria-hidden className="font-medium text-fg-subtle">({g.boards.length})</span>
           </h2>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {g.boards.map((b) => (
@@ -53,7 +55,7 @@ export function OtherWorkspaceBoards({ groups, className }: { groups: OtherWorks
                 type="button"
                 onClick={() => open(g.workspaceId, b)}
                 disabled={busy !== null}
-                className="group flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 text-left shadow-card transition-[border-color,scale] duration-150 hover:border-border-strong active:scale-[0.96] disabled:opacity-60 cursor-pointer"
+                className="group flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-3 text-start shadow-card transition-[border-color,scale] duration-150 hover:border-border-strong active:scale-[0.96] disabled:opacity-60 cursor-pointer"
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tone(b.color).dot }} />
                 <span dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium">

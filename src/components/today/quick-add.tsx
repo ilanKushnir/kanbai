@@ -7,11 +7,11 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { tone } from "@/components/ui/badge";
 import { useDictation } from "@/components/notes/use-dictation";
 import { cn } from "@/lib/utils";
-import { PRIORITY_META } from "@/lib/constants";
+import { LOCALE, PRIORITY_META } from "@/lib/constants";
 import { priorityMeta } from "@/lib/display";
 import { ymd, addDays, parseYmd } from "@/lib/notes-schedule";
 import { parseQuickAdd } from "@/lib/quick-add";
-import { dayLabel, LOCALE, type TodayBoard } from "@/lib/today-model";
+import { dayLabel, type TodayBoard } from "@/lib/today-model";
 
 // ── Quick add ────────────────────────────────────────────────────────────────
 
@@ -65,6 +65,8 @@ export function QuickAdd({
       onAdded?.(parsed?.title ?? v, effectiveDay);
       setText("");
       setDayOverride(undefined);
+    } catch {
+      // Said by onAdd; the text stays to try again.
     } finally {
       setBusy(false);
       ref.current?.focus();

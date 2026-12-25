@@ -35,13 +35,13 @@ export type SerializedAssignee = {
   ownerName?: string | null;
 };
 
-export function serializeTicket(t: TicketWithRelations, usersById?: Map<string, UserLite>) {
-  // `assignees` is the full list (agent = a single entry); `assignee` stays the
-  // primary (first) one so single-assignee clients keep working unchanged.
-  let assignees: SerializedAssignee[] = [];
+/** What a ticket needs loaded to say who has it. */
+type AssigneeSource = Pick<TicketWithRelations, "assigneeType" | "assigneeUserId" | "agent" | "assignees">;
 
+/** Everyone the ticket is assigned to, in order (an agent is a single entry). */
+export function ticketAssignees(t: AssigneeSource, usersById?: Map<string, UserLite>): SerializedAssignee[] {
   if (t.assigneeType === "agent" && t.agent) {
-    assignees = [{
+    return [{
       type: "agent",
       id: t.agent.id,
       name: t.agent.name,
@@ -50,26 +50,33 @@ export function serializeTicket(t: TicketWithRelations, usersById?: Map<string, 
       ownerUserId: t.agent.ownerUserId,
       ownerName: t.agent.ownerUser?.name ?? null,
     }];
-  } else if (t.assigneeType === "user") {
-    assignees = t.assignees.map((a) => ({
+  }
+  if (t.assigneeType !== "user") return [];
+  if (t.assignees.length) {
+    return t.assignees.map((a) => ({
       type: "user" as const,
       id: a.user.id,
       name: a.user.name,
       color: a.user.avatarColor ?? undefined,
       avatarUrl: a.user.avatarUrl ?? null,
     }));
-    // Legacy row with no join entries: fall back to the single-assignee pair.
-    if (!assignees.length && t.assigneeUserId) {
-      const u = usersById?.get(t.assigneeUserId);
-      assignees = [{
-        type: "user",
-        id: t.assigneeUserId,
-        name: u?.name ?? "Someone",
-        color: u?.avatarColor ?? undefined,
-        avatarUrl: u?.avatarUrl ?? null,
-      }];
-    }
   }
+  // Legacy row with no join entries: fall back to the single-assignee pair.
+  if (!t.assigneeUserId) return [];
+  const u = usersById?.get(t.assigneeUserId);
+  return [{
+    type: "user",
+    id: t.assigneeUserId,
+    name: u?.name ?? "Someone",
+    color: u?.avatarColor ?? undefined,
+    avatarUrl: u?.avatarUrl ?? null,
+  }];
+}
+
+export function serializeTicket(t: TicketWithRelations, usersById?: Map<string, UserLite>) {
+  // `assignees` is the full list; `assignee` stays the primary (first) one so
+  // single-assignee clients keep working unchanged.
+  const assignees = ticketAssignees(t, usersById);
   const assignee: SerializedAssignee | null = assignees[0] ?? null;
 
   return {
@@ -123,15 +130,8 @@ export type SerializedTicket = Omit<ReturnType<typeof serializeTicket>, "assigne
  * createdBy, and raw user/agent ids — keeping only what the read-only UI renders.
  */
 export function serializePublicTicket(t: TicketWithRelations, usersById?: Map<string, UserLite>) {
-  let assignees: { type: "user" | "agent"; name: string; color?: string }[] = [];
-  if (t.assigneeType === "agent" && t.agent) {
-    assignees = [{ type: "agent", name: t.agent.name, color: t.agent.color }];
-  } else if (t.assigneeType === "user") {
-    assignees = t.assignees.map((a) => ({ type: "user" as const, name: a.user.name }));
-    if (!assignees.length && t.assigneeUserId) {
-      assignees = [{ type: "user", name: usersById?.get(t.assigneeUserId)?.name ?? "Someone" }];
-    }
-  }
+  // Names only. A person's chosen colour is theirs, not the visitor's.
+  const assignees = ticketAssignees(t, usersById).map((a) => ({ type: a.type, name: a.name, ...(a.type === "agent" ? { color: a.color } : {}) }));
   return {
     id: t.id,
     number: t.number,

@@ -17,7 +17,9 @@ COPY . .
 # A dummy URL satisfies PrismaClient construction at build time; pages are
 # force-dynamic so no real DB access happens during `next build`.
 ENV DATABASE_URL="file:/app/prisma/build.db"
-RUN npx prisma generate && npm run build
+# The image keeps only what runs: no build tools, no build cache.
+RUN npx prisma generate && npm run build \
+  && npm prune --omit=dev --ignore-scripts && rm -rf .next/cache
 
 # ---- run: production image ----
 FROM base AS run

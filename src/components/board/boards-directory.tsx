@@ -123,7 +123,7 @@ export function BoardsDirectory({
               <h2 className="mb-3 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-fg-subtle">
                 <Icon aria-hidden className="h-3.5 w-3.5" />
                 {BOARD_SECTION_LABELS[section.key]}
-                <span aria-hidden className="font-medium text-fg-subtle/80">
+                <span aria-hidden className="font-medium text-fg-subtle">
                   ({section.boards.length})
                 </span>
               </h2>
@@ -170,10 +170,10 @@ function BoardCard({
     <div className="group relative">
       <Link
         href={`/boards/${b.slug}`}
-        className="relative block overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-all hover:border-border-strong hover:shadow-md hover:-translate-y-px active:translate-y-0"
+        className="relative block overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-md"
       >
         <div className="kb-cover relative h-28 w-full overflow-hidden bg-surface-2">
-          <ThemedArt name={`cover-${cover}`} sizes="(min-width: 1024px) 360px, 100vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <ThemedArt name={`cover-${cover}`} sizes="(min-width: 1024px) 360px, 100vw" className="object-cover transition-transform duration-300 ease-out [@media(hover:hover)]:group-hover:scale-[1.02]" />
         </div>
         <div className="px-4 pb-4 pt-3">
           <div className="flex items-center gap-2 pr-8">
@@ -218,7 +218,7 @@ function BoardCard({
             <span>{b.ticketCount ? `${pct}% done` : ""}</span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3">
-            <span className="block h-full rounded-full transition-all" style={{ width: `${pct}%`, background: t.dot }} />
+            <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: t.dot }} />
           </div>
         </div>
       </Link>
@@ -270,7 +270,7 @@ function BoardCard({
           title={pinned ? "Unpin" : "Pin"}
           className={cn(
             "absolute right-1.5 top-1.5 z-10 grid h-9 w-9 place-items-center rounded-lg bg-surface/80 backdrop-blur transition-colors cursor-pointer",
-            pinned ? "text-primary hover:bg-primary-soft" : "text-fg-subtle/70 hover:bg-surface-2 hover:text-fg-muted",
+            pinned ? "text-primary hover:bg-primary-soft" : "text-fg-subtle hover:bg-surface-2 hover:text-fg-muted",
           )}
         >
           <Pin className={cn("h-4 w-4", pinned && "fill-current")} />

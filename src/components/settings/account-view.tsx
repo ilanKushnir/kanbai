@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { SettingsTabs } from "./settings-tabs";
 import { api } from "@/lib/client-api";
+import { clearDevice } from "@/lib/offline/clear-device";
+import { getSnapshot } from "@/lib/offline/sync-store";
 import { AVATAR_COLORS, DEFAULT_AVATAR_COLOR } from "@/lib/avatar-colors";
 import { cn } from "@/lib/utils";
 
@@ -88,13 +90,15 @@ export function AccountView({ isManager, user }: Props) {
   async function signOutEverywhere() {
     const yes = await confirm({
       title: "Sign out everywhere?",
-      body: "Every device is signed out, including this one. Agents keep working.",
+      body: `Every device is signed out, including this one. Agents keep working.${getSnapshot().status.pending > 0 ? " Changes on this device that haven't synced yet will be lost." : ""}`,
       action: "Sign out everywhere",
     });
     if (!yes) return;
     try {
       await api("/api/account/sessions", { method: "DELETE" });
-      window.location.assign("/login");
+      await clearDevice();
+      router.push("/login");
+      router.refresh();
     } catch (e) {
       toast({ title: "Couldn't sign out", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }

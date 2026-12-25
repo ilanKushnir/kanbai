@@ -86,6 +86,18 @@ export function opRequest(op: TodayOp): { method: string; path: string; body?: R
   }
 }
 
+/** The first line of the task or ticket an op is about, for a message. */
+export function opTitle(data: TodayData | null, op: TodayOp): string | null {
+  let text: string | undefined;
+  if (op.kind === "note.create" || op.kind === "note.restore") text = op.note.body;
+  else if (op.kind === "ticket.create") text = op.ticket.title;
+  else if (op.kind !== "dayplan.set") {
+    const id = "ticketId" in op ? op.ticketId : op.id;
+    text = data?.notes.find((n) => n.id === id)?.body ?? data?.tickets.find((t) => t.id === id)?.title;
+  }
+  return text ? text.split("\n")[0].slice(0, 60) : null;
+}
+
 const upsert = <T extends { id: string }>(list: T[], item: T) =>
   list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 

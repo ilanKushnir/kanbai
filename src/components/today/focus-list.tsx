@@ -7,8 +7,12 @@ import { Modal } from "@/components/ui/modal";
 import { SyncIndicator } from "@/components/sync-indicator";
 import { FocusToggle } from "@/components/focus-mode";
 import { cn } from "@/lib/utils";
+import type { StepMove } from "./day-arrange";
+import { LOCALE } from "@/lib/constants";
 import { addDays, parseYmd, ymd } from "@/lib/notes-schedule";
-import { greetingFor, LOCALE, type SectionKey, type TaskItem, type TodayModel } from "@/lib/today-model";
+import { greetingFor, type SectionKey, type TaskItem, type TodayModel } from "@/lib/today-model";
+
+type RenderRow = (item: TaskItem, showDay: boolean, step?: StepMove) => React.ReactNode;
 
 /**
  * Today in focus: today and tomorrow, nothing else in sight. The rest of the
@@ -28,9 +32,9 @@ export function FocusList({
   model: TodayModel;
   now: Date;
   name?: string | null;
-  renderRow: (item: TaskItem, showDay: boolean) => React.ReactNode;
+  renderRow: RenderRow;
   /** Today and Tomorrow, arrangeable by hand (see day-arrange). Falls back to plain rows. */
-  renderDay?: (key: "today" | "tomorrow", renderRow: (item: TaskItem, showDay: boolean) => React.ReactNode) => React.ReactNode;
+  renderDay?: (key: "today" | "tomorrow", renderRow: RenderRow) => React.ReactNode;
   /** The morning / afternoon / evening switch for a day's header. */
   splitToggle?: (key: "today" | "tomorrow") => React.ReactNode;
   /** The add box; `onAdded` reports each task it adds. */
@@ -63,7 +67,7 @@ export function FocusList({
   const restCount = later.length + inbox.length;
 
   return (
-    <div className="kb-focus">
+    <div>
       <header className="sticky top-0 z-20 -mx-4 flex items-center gap-3 bg-bg/90 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 backdrop-blur-md md:-mx-8 md:px-8">
         <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-fg-subtle">{dateLabel}</span>
         <div className="ml-auto flex items-center gap-2">
@@ -77,7 +81,7 @@ export function FocusList({
         <div className="pt-6 pb-7 md:pt-12">
           <h1 className="font-display text-[2.1rem] font-medium leading-[1.05] tracking-tight md:text-[2.6rem]">{greeting}</h1>
           <p className="mt-2 text-[0.95rem] text-fg-muted">
-            {today.length === 0 ? (doneCount ? `All clear — ${doneCount} done today.` : "Nothing left for today.") : `${today.length} to do today${doneCount ? ` · ${doneCount} done` : ""}`}
+            {today.length === 0 ? (doneCount ? `All clear, ${doneCount} done today.` : "Nothing left for today.") : `${today.length} to do today${doneCount ? ` · ${doneCount} done` : ""}`}
             {overdue.length > 0 && <span className="text-danger"> · {overdue.length} overdue</span>}
           </p>
           {total > 0 && (
@@ -103,7 +107,7 @@ export function FocusList({
                 <span className="block text-sm font-medium text-danger">Overdue</span>
                 {!showOverdue && <span className="block truncate text-xs text-fg-subtle">{overdueHint(overdue, model.todayYmd)}</span>}
               </span>
-              <span className="rounded-full bg-danger px-2 py-0.5 text-[0.6875rem] font-semibold tabular-nums text-white">{overdue.length}</span>
+              <span className="rounded-full bg-danger px-2 py-0.5 text-[0.6875rem] font-semibold tabular-nums text-danger-fg">{overdue.length}</span>
             </button>
             {showOverdue && (
               <div className="animate-fade-in">
@@ -221,7 +225,7 @@ export function FocusList({
             type="button"
             onClick={() => setAdding(true)}
             aria-label="Add a task"
-            className="kb-focus-fab fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-fg transition-transform hover:scale-105 active:scale-95 cursor-pointer md:right-8 md:bottom-8"
+            className="kb-focus-fab fixed right-5 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-fg transition-transform [@media(hover:hover)]:hover:scale-105 active:scale-[0.96] cursor-pointer md:right-8 md:bottom-8"
           >
             <Plus className="h-6 w-6" strokeWidth={2.25} />
           </button>,
@@ -239,7 +243,7 @@ export function FocusList({
         description="It waits in Inbox until you give it a day."
         size="md"
       >
-        <div className="px-5 pb-5">
+        <div>
           {composer((title, day) => setAdded((a) => [...a, { title, day }]))}
           {added.length > 0 && (
             <ul className="mt-3 space-y-1">
@@ -283,7 +287,7 @@ function BlockHead({ label, sub, count, onCollapse, action }: { label: string; s
       <span className="ml-auto text-xs tabular-nums text-fg-subtle">{count || ""}</span>
       {action && <span className="self-center">{action}</span>}
       {onCollapse && (
-        <button type="button" onClick={onCollapse} aria-label={`Hide ${label.toLowerCase()}`} className="grid h-6 w-6 place-items-center self-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer">
+        <button type="button" onClick={onCollapse} aria-label={`Hide ${label.toLowerCase()}`} className="grid h-8 w-8 place-items-center self-center rounded-md text-fg-subtle hover:bg-surface-2 hover:text-fg cursor-pointer">
           <ChevronDown className="h-4 w-4 rotate-180" />
         </button>
       )}

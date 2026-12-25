@@ -1,41 +1,79 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
-import { ticketInclude, serializeTicket, type UserLite } from "@/lib/serialize";
+import { ticketAssignees, ticketInclude, serializeTicket, type UserLite } from "@/lib/serialize";
 import { parseSubStates } from "@/lib/substates";
-import { boardAssigneeUsers } from "./board-members";
+import { assigneeUsersByBoard, boardAssigneeUsers, workspaceUsers } from "./board-members";
 import type { serializeNote } from "./notes";
-import { toTodayAssignee, type TodayNote, type TodayTicket } from "@/lib/today-model";
+import { toTodayAssignee, type TodayBoard, type TodayNote, type TodayTicket } from "@/lib/today-model";
 
 /** The rows Today and Plan render: tickets with their board, notes as tasks. */
 
-export const ticketRowInclude = {
-  ...ticketInclude,
+/** Only what a row shows: comments are counted, not loaded, and the description stays behind. */
+export const ticketRowSelect = {
+  id: true,
+  title: true,
+  number: true,
+  priority: true,
+  dueDate: true,
+  columnId: true,
+  subState: true,
+  completedAt: true,
+  createdByType: true,
+  createdAt: true,
+  assigneeType: true,
+  assigneeUserId: true,
+  agent: ticketInclude.agent,
+  assignees: ticketInclude.assignees,
+  labels: ticketInclude.labels,
+  subtasks: { orderBy: { position: "asc" as const }, select: { id: true, title: true, completed: true } },
+  column: { select: { name: true, isDone: true } },
   board: { select: { id: true, slug: true, name: true, color: true } },
-} satisfies Prisma.TicketInclude;
+  _count: { select: { comments: true } },
+} satisfies Prisma.TicketSelect;
 
-type TicketRowSource = Prisma.TicketGetPayload<{ include: typeof ticketRowInclude }>;
+type TicketRowSource = Prisma.TicketGetPayload<{ select: typeof ticketRowSelect }>;
 
-export function toTicketRow(t: TicketRowSource, usersById: Map<string, UserLite>, doneColumnByBoard: Map<string, string | null>): TodayTicket {
-  const s = serializeTicket(t, usersById);
-  return {
-    id: s.id,
-    title: s.title,
-    number: s.number,
-    priority: s.priority,
-    dueDate: s.dueDate,
-    columnId: s.columnId,
-    columnName: s.column ?? "",
-    subState: s.subState,
-    completedAt: s.completedAt,
-    isDone: s.isDone,
-    board: { id: t.board.id, name: t.board.name, slug: t.board.slug, color: t.board.color, doneColumnId: doneColumnByBoard.get(t.board.id) ?? null },
-    labels: s.labels,
-    subtasks: s.subtasks.map((x) => ({ id: x.id, title: x.title, completed: x.completed })),
-    assignees: s.assignees.map(toTodayAssignee),
-    commentCount: s.commentCount,
-    createdByType: s.createdBy.type,
-    createdAt: s.createdAt,
-  };
+/** The boards around the list, who can take their tickets, and how a ticket becomes a row. */
+export async function loadTaskBoards(workspaceId: string, boardWhere: Prisma.BoardWhereInput) {
+  const [usersById, rows] = await Promise.all([
+    workspaceUsers(workspaceId),
+    db.board.findMany({
+      where: boardWhere,
+      orderBy: { position: "asc" },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        slug: true,
+        color: true,
+        columns: { orderBy: { position: "asc" }, select: { id: true, name: true, isDone: true, stage: true } },
+      },
+    }),
+  ]);
+  const people = await assigneeUsersByBoard(rows);
+  const boards: TodayBoard[] = rows.map(({ id, name, slug, color, columns }) => ({ id, name, slug, color, columns, people: people.get(id) }));
+  const doneColumns = new Map(rows.map((b) => [b.id, b.columns.find((c) => c.isDone)?.id ?? null]));
+
+  const toRow = (t: TicketRowSource): TodayTicket => ({
+    id: t.id,
+    title: t.title,
+    number: t.number,
+    priority: t.priority,
+    dueDate: t.dueDate?.toISOString() ?? null,
+    columnId: t.columnId,
+    columnName: t.column?.name ?? "",
+    subState: t.subState,
+    completedAt: t.completedAt?.toISOString() ?? null,
+    isDone: t.column?.isDone ?? false,
+    board: { ...t.board, doneColumnId: doneColumns.get(t.board.id) ?? null },
+    labels: t.labels.map(({ label }) => ({ id: label.id, name: label.name, color: label.color })),
+    subtasks: t.subtasks,
+    assignees: ticketAssignees(t, usersById).map(toTodayAssignee),
+    commentCount: t._count.comments,
+    createdByType: t.createdByType,
+    createdAt: t.createdAt.toISOString(),
+  });
+  return { boards, usersById, toRow };
 }
 
 /** Only live captures are tasks: sorted (promoted) and archived notes are not. */

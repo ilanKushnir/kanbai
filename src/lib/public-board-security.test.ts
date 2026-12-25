@@ -28,7 +28,7 @@ test("Agent API cannot publish a board (no isPublic/publicId field)", () => {
 test("Unsharing retires the public token so a leaked link can't be reactivated", () => {
   const fn = boardsSvc.slice(
     boardsSvc.indexOf("export async function setBoardPublic"),
-    boardsSvc.indexOf("export async function getPublicBoard"),
+    boardsSvc.indexOf("export const getPublicBoard"),
   );
   // Fresh token only when first sharing…
   assert.match(fn, /isPublic && !board\.publicId/);
@@ -39,7 +39,7 @@ test("Unsharing retires the public token so a leaked link can't be reactivated",
 
 test("Public board query is a single findUnique by token — no cross-board pivot", () => {
   const fn = boardsSvc.slice(
-    boardsSvc.indexOf("export async function getPublicBoard"),
+    boardsSvc.indexOf("export const getPublicBoard"),
     boardsSvc.indexOf("export type PublicBoardData"),
   );
   assert.match(fn, /findUnique\(\{\s*where: \{ publicId \}/);

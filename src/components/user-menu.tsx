@@ -10,7 +10,8 @@ import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/lib/client-api";
-import { clearOfflineData, getSnapshot } from "@/lib/offline/sync-store";
+import { clearDevice } from "@/lib/offline/clear-device";
+import { getSnapshot } from "@/lib/offline/sync-store";
 import { cn } from "@/lib/utils";
 
 export type WorkspaceOption = { id: string; name: string; role: string; active: boolean };
@@ -45,6 +46,8 @@ export function UserMenu({
     setBusy(true);
     try {
       await api("/api/workspaces/switch", { body: { workspaceId: id } });
+      // A full load, so nothing cached from the other workspace stays.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/today");
     } catch (e) {
       toast({ title: "Couldn't switch workspace", description: e instanceof Error ? e.message : undefined, variant: "error" });
@@ -64,14 +67,7 @@ export function UserMenu({
     )
       return;
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    // Nothing of this account stays on the device: saved Today data and the
-    // offline page cache (it holds rendered pages). `caches` is missing on
-    // plain http.
-    clearOfflineData();
-    try {
-      const keys = (await window.caches?.keys()) ?? [];
-      await Promise.all(keys.filter((k) => k.startsWith("kanbai-")).map((k) => caches.delete(k)));
-    } catch {}
+    await clearDevice();
     router.push("/login");
     router.refresh();
   }
@@ -95,7 +91,7 @@ export function UserMenu({
           {!compact && (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{userName}</span>
+                <span dir="auto" className="block truncate text-sm font-medium">{userName}</span>
                 <span className="block truncate text-xs text-fg-subtle">{active?.name ?? userEmail}</span>
               </span>
               <ChevronsUpDown className="h-4 w-4 shrink-0 text-fg-subtle" />

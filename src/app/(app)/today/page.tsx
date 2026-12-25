@@ -5,15 +5,14 @@ import { ArrowUpRight, Sparkles } from "lucide-react";
 import { db } from "@/lib/db";
 import { getContext } from "@/lib/auth";
 import { boardWhereForContext } from "@/lib/authz";
-import { type UserLite } from "@/lib/serialize";
-import { isTaskNote, loadTicketModal, ticketRowInclude, toNoteRow, toTicketRow } from "@/lib/services/task-rows";
+import { isTaskNote, loadTicketModal, loadTaskBoards, ticketRowSelect, toNoteRow } from "@/lib/services/task-rows";
 import { listNotesForUser } from "@/lib/services/notes";
 import { getDayPlans } from "@/lib/services/day-plans";
 import { listActivity, TASK_ACTIONS } from "@/lib/services/activity-feed";
 import { parseUserSettings } from "@/lib/user-settings";
 import { addDays, startOfDay, ymd } from "@/lib/notes-schedule";
 import { timeAgo } from "@/lib/utils";
-import { greetingFor, summaryLine, buildToday, type TodayBoard } from "@/lib/today-model";
+import { greetingFor, summaryLine, buildToday } from "@/lib/today-model";
 import { TodayHero } from "@/components/today/today-hero";
 import { TodayView } from "@/components/today/today-view";
 import { TodayTicketModal } from "@/components/today/today-ticket-modal";
@@ -35,31 +34,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Board-scoped feed rows are capped to the boards this user can see.
   const visibleBoardIds = ctx.isManager ? null : (await db.board.findMany({ where: boardWhere, select: { id: true } })).map((b) => b.id);
 
-  const [members, boardRows, grants, openTickets, doneTodayTickets, notes, agents, changes, plans] = await Promise.all([
-    db.workspaceMember.findMany({ where: { workspaceId: ctx.workspace.id }, include: { user: true } }),
-    db.board.findMany({
-      where: boardWhere,
-      orderBy: { position: "asc" },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        color: true,
-        columns: { orderBy: { position: "asc" }, select: { id: true, name: true, isDone: true, stage: true } },
-      },
-    }),
-    // Who each board's tickets can be handed to (managers + members it's shared with).
-    db.boardAccess.findMany({ where: { board: boardWhere }, select: { boardId: true, userId: true } }),
+  const [{ boards, usersById, toRow }, openTickets, doneTodayTickets, notes, agents, changes, plans] = await Promise.all([
+    loadTaskBoards(ctx.workspace.id, boardWhere),
     // Every open, dated ticket the user can see — Today decides which day it belongs to.
     db.ticket.findMany({
       where: { board: boardWhere, column: { isDone: false }, deletedAt: null, dueDate: { not: null } },
-      include: ticketRowInclude,
+      select: ticketRowSelect,
       orderBy: { dueDate: "asc" },
     }),
     // Finished today (any due date) — the "Done today" shelf.
     db.ticket.findMany({
       where: { board: boardWhere, column: { isDone: true }, deletedAt: null, completedAt: { gte: startToday } },
-      include: ticketRowInclude,
+      select: ticketRowSelect,
       orderBy: { completedAt: "desc" },
       take: 50,
     }),
@@ -74,26 +60,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     getDayPlans(ctx.user.id, ctx.workspace.id, [ymd(startToday), ymd(addDays(startToday, 1))]),
   ]);
 
-  const usersById = new Map<string, UserLite>(
-    members.map((m) => [m.user.id, { id: m.user.id, name: m.user.name, avatarUrl: m.user.avatarUrl, avatarColor: m.user.avatarColor }]),
-  );
-  const managers = members.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.user.id);
-  const assignableIds = (boardId: string) => new Set([...managers, ...grants.filter((g) => g.boardId === boardId).map((g) => g.userId)]);
-  const boards: TodayBoard[] = boardRows.map((b) => ({
-    id: b.id,
-    name: b.name,
-    slug: b.slug,
-    color: b.color,
-    columns: b.columns.map((c) => ({ id: c.id, name: c.name, isDone: c.isDone, stage: c.stage })),
-    people: [...assignableIds(b.id)]
-      .map((id) => usersById.get(id))
-      .filter((u): u is UserLite => !!u)
-      .sort((x, y) => x.name.localeCompare(y.name))
-      .map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatarUrl ?? null, avatarColor: u.avatarColor ?? null })),
-  }));
-  const doneColumnByBoard = new Map(boardRows.map((b) => [b.id, b.columns.find((c) => c.isDone)?.id ?? null]));
-
-  const toRow = (t: (typeof openTickets)[number]) => toTicketRow(t, usersById, doneColumnByBoard);
   const tickets = [...openTickets.map(toRow), ...doneTodayTickets.map(toRow)];
   const todayNotes = notes.filter(isTaskNote).map(toNoteRow);
 

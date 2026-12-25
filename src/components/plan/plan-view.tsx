@@ -9,21 +9,25 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import * as sync from "@/lib/offline/sync-store";
 import { dueFromDay, parseYmd, startOfDay, ymd } from "@/lib/notes-schedule";
-import { dayTitle, firstLine, LOCALE, type TaskItem, type TodayBoard, type TodayNote, type TodayTicket } from "@/lib/today-model";
+import { dayTitle, firstLine, type TaskItem, type TodayBoard, type TodayNote, type TodayTicket } from "@/lib/today-model";
 import {
   buildPlan,
   eventsByDay,
   monthWeeks,
   shiftAnchor,
-  startOfWeekDay,
   weekDays,
   type PlanColumn,
   type PlanEvent,
 } from "@/lib/plan-model";
+import { startOfWeek } from "@/lib/week-view";
 import { cn } from "@/lib/utils";
+import { LOCALE } from "@/lib/constants";
 import { SwipePager, type PagerHandle } from "./swipe-pager";
 import { DragGhost, usePlanDrag } from "./plan-drag";
 import { useCompleteGuard } from "@/components/today/subtasks";
+import { useNow } from "@/components/use-now";
+import { useSyncRefresh } from "@/components/use-sync-refresh";
+import type { SubtaskItem } from "@/lib/subtask-list";
 import { type CellProps, DayList, DayPanel, ItemChip, MonthCell, StripCell, WeekColumn, WeekdayHeader } from "./plan-cells";
 import { Tray } from "./plan-tray";
 import { DropHint, PickBar } from "./pick-bar";
@@ -32,7 +36,7 @@ type Feed = { id: string; name: string; color: string };
 type View = "month" | "week";
 type Override = { day?: string | null; done?: boolean };
 /** One undoable edit. */
-type Change = { kind: "day"; item: TaskItem; from: string | null; to: string | null } | { kind: "done"; item: TaskItem; done: boolean };
+type Change = { kind: "day"; item: TaskItem; from: string | null; to: string | null } | { kind: "done"; item: TaskItem; done: boolean; /** Ticked along with the task. */ ticked?: SubtaskItem[] };
 
 /** Hovering a dragged item over an arrow turns the page after this long. */
 const NAV_HOVER_MS = 550;
@@ -69,12 +73,21 @@ export function PlanView({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const now = React.useMemo(() => new Date(initialNow), [initialNow]);
+  const now = useNow(initialNow);
   const todayYmd = ymd(startOfDay(now));
 
   const [view, setView] = React.useState<View>("month");
   const [anchor, setAnchor] = React.useState(() => startOfDay(now));
   const [selectedDay, setSelectedDay] = React.useState(todayYmd);
+  // Past midnight, or a page saved yesterday: "today" moves on, and so does the selection resting on it.
+  const [seenToday, setSeenToday] = React.useState(todayYmd);
+  if (seenToday !== todayYmd) {
+    setSeenToday(todayYmd);
+    if (selectedDay === seenToday) {
+      setSelectedDay(todayYmd);
+      setAnchor(startOfDay(now));
+    }
+  }
   const [sheetDay, setSheetDay] = React.useState<string | null>(null);
   const [picked, setPicked] = React.useState<TaskItem | null>(null);
   const [pendingDay, setPendingDay] = React.useState<string | null>(null);
@@ -129,35 +142,18 @@ export function PlanView({
   }, [boards]);
   const plan = React.useMemo(() => buildPlan({ tasks, tickets, columns, now }), [tasks, tickets, columns, now]);
 
-  // Server state follows the outbox: refresh once edits land, and on focus.
-  React.useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const refreshSoon = () => {
-      if (t) clearTimeout(t);
-      t = setTimeout(() => sync.getSnapshot().status.online && router.refresh(), 400);
-    };
-    const off = sync.onSyncEvent((e) => {
-      if (e.type === "rejected") {
-        toast({ title: "Couldn't save a date", description: e.message, variant: "error" });
-        if ("id" in e.op) {
-          const id = e.op.id;
-          setOverrides((o) => {
-            const next = { ...o };
-            delete next[id];
-            return next;
-          });
-        }
-      }
-      refreshSoon();
-    });
-    const onFocus = () => refreshSoon();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      off();
-      window.removeEventListener("focus", onFocus);
-      if (t) clearTimeout(t);
-    };
-  }, [router, toast]);
+  // A refused edit goes back to what the server has.
+  useSyncRefresh({
+    onFocus: true,
+    onRejected: (op) => {
+      if (!("id" in op)) return;
+      setOverrides((o) => {
+        const next = { ...o };
+        delete next[op.id];
+        return next;
+      });
+    },
+  });
 
   // ── writes + history ───────────────────────────────────────────────────────
   const [history, setHistory] = React.useState<{ past: Change[]; future: Change[] }>({ past: [], future: [] });
@@ -197,6 +193,10 @@ export function PlanView({
       return day;
     }
     writeDone(c.item, dir === "do" ? c.done : !c.done);
+    if (c.ticked) {
+      const subtasks = c.ticked.map((s) => (dir === "do" ? { ...s, completed: true } : s));
+      sync.enqueue({ kind: "note.patch", id: c.item.id, body: { subtasks }, optimistic: { subtasks } });
+    }
     return null;
   }
 
@@ -245,10 +245,7 @@ export function PlanView({
     if (!item.done) {
       const choice = await guard.confirm(item.title, item.note.subtasks);
       if (!choice) return;
-      if (choice === "all") {
-        const all = (item.note.subtasks ?? []).map((s) => ({ ...s, completed: true }));
-        sync.enqueue({ kind: "note.patch", id: item.id, body: { subtasks: all }, optimistic: { subtasks: all } });
-      }
+      if (choice === "all") return record({ kind: "done", item, done: true, ticked: item.note.subtasks ?? [] });
     }
     record({ kind: "done", item, done: !item.done });
   }
@@ -291,7 +288,10 @@ export function PlanView({
   }
   React.useEffect(() => {
     if (!picked) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && endPick();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[aria-modal=true], [role=menu]")) return;
+      endPick();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [picked]);
@@ -341,7 +341,7 @@ export function PlanView({
   const periodsFromNow =
     view === "month"
       ? (now.getFullYear() - anchor.getFullYear()) * 12 + now.getMonth() - anchor.getMonth()
-      : Math.round((startOfWeekDay(now, weekStartsOn).getTime() - startOfWeekDay(anchor, weekStartsOn).getTime()) / (7 * 86_400_000));
+      : Math.round((startOfWeek(now, weekStartsOn).getTime() - startOfWeek(anchor, weekStartsOn).getTime()) / (7 * 86_400_000));
 
   function onShift(dir: -1 | 1) {
     const next = shiftAnchor(anchor, view, dir);
@@ -456,14 +456,14 @@ export function PlanView({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-semibold tracking-tight lg:text-3xl">Plan</h1>
-            <p className="mt-0.5 hidden text-sm text-fg-muted lg:block">Give every task a day — drag it onto the calendar, or tap its calendar button and pick one.</p>
+            <p className="mt-0.5 hidden text-sm text-fg-muted lg:block">Give every task a day: drag it onto the calendar, or use its calendar button.</p>
           </div>
-          <div role="tablist" aria-label="Calendar view" className="flex shrink-0 rounded-xl bg-surface-2 p-0.5 text-sm">
+          <div role="group" aria-label="Calendar view" className="flex shrink-0 rounded-xl bg-surface-2 p-0.5 text-sm">
             {(["month", "week"] as const).map((v) => (
               <button
                 key={v}
-                role="tab"
-                aria-selected={view === v}
+                type="button"
+                aria-pressed={view === v}
                 onClick={() => switchView(v)}
                 className={cn("rounded-lg px-3 py-1 capitalize transition-colors cursor-pointer", view === v ? "bg-surface text-fg shadow-sm" : "text-fg-subtle hover:text-fg")}
               >
@@ -481,10 +481,10 @@ export function PlanView({
                 {rangeLabel}
               </span>
               <div className="flex items-center rounded-xl border border-border bg-surface">
-                <IconButton onClick={undo} disabled={!lastChange} label={lastChange ? `Undo — ${describe(lastChange, "undo", todayYmd)}` : "Nothing to undo"} className="rounded-l-xl">
+                <IconButton onClick={undo} disabled={!lastChange} label={lastChange ? `Undo: ${describe(lastChange, "undo", todayYmd)}` : "Nothing to undo"} className="rounded-l-xl">
                   <Undo2 className="h-4 w-4" />
                 </IconButton>
-                <IconButton onClick={redo} disabled={!nextChange} label={nextChange ? `Redo — ${describe(nextChange, "do", todayYmd)}` : "Nothing to redo"} className="rounded-r-xl border-l border-border">
+                <IconButton onClick={redo} disabled={!nextChange} label={nextChange ? `Redo: ${describe(nextChange, "do", todayYmd)}` : "Nothing to redo"} className="rounded-r-xl border-l border-border">
                   <Redo2 className="h-4 w-4" />
                 </IconButton>
               </div>
@@ -495,7 +495,7 @@ export function PlanView({
                 <button
                   onClick={goToday}
                   disabled={periodsFromNow === 0 && selectedDay === todayYmd}
-                  className="h-8 border-x border-border px-2.5 text-sm text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50 cursor-pointer disabled:cursor-default"
+                  className="h-8 border-x border-border px-2.5 text-sm max-md:h-10 text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50 cursor-pointer disabled:cursor-default"
                 >
                   Today
                 </button>
@@ -637,7 +637,7 @@ function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "grid h-8 w-8 place-items-center text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default",
+        "grid h-8 w-8 place-items-center text-fg-muted transition-colors max-md:h-10 max-md:w-10 hover:bg-surface-2 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default",
         over && "bg-primary text-primary-fg hover:bg-primary hover:text-primary-fg",
         className,
       )}
@@ -650,14 +650,16 @@ function IconButton({
 // ── events ────────────────────────────────────────────────────────────────────
 
 function useCalendarEvents(enabled: boolean, from: string, to: string) {
-  const [state, setState] = React.useState<{ key: string; events: PlanEvent[]; errors: { feedId: string; name: string; message: string }[] }>({ key: "", events: [], errors: [] });
+  const [state, setState] = React.useState<{ events: PlanEvent[]; errors: { feedId: string; name: string; message: string }[] }>({ events: [], errors: [] });
   React.useEffect(() => {
     if (!enabled) return;
     const ctrl = new AbortController();
     fetch(`/api/calendar/events?from=${from}&to=${to}`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setState({ key: `${from}:${to}`, events: d.events ?? [], errors: d.errors ?? [] }))
-      .catch(() => {});
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => setState({ events: d.events ?? [], errors: d.errors ?? [] }))
+      .catch(() => {
+        if (!ctrl.signal.aborted) setState((s) => ({ ...s, errors: [{ feedId: "", name: "Calendars", message: "couldn't load the events" }] }));
+      });
     return () => ctrl.abort();
   }, [enabled, from, to]);
   // The last range's events stay on screen while the next one loads.

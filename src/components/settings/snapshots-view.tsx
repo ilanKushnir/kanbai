@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera, History, RotateCcw, Trash2, Bot, Hand, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/components/ui/modal";
+import { useConfirm } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
 import { useServerState } from "@/components/use-server-state";
@@ -24,51 +24,61 @@ type Snap = {
 };
 
 const KIND_META: Record<string, { label: string; tone: string; icon: React.ComponentType<{ className?: string }> }> = {
-  auto: { label: "Pre-agent", tone: "iris", icon: Bot },
+  auto: { label: "Before an agent", tone: "iris", icon: Bot },
   manual: { label: "Manual", tone: "slate", icon: Hand },
-  pre_restore: { label: "Pre-restore", tone: "amber", icon: Shield },
+  pre_restore: { label: "Before a restore", tone: "amber", icon: Shield },
 };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
   const router = useRouter();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [snapshots, setSnapshots] = useServerState(initial);
   const [busy, setBusy] = React.useState(false);
-  const [restoring, setRestoring] = React.useState<Snap | null>(null);
 
   async function takeSnapshot() {
     setBusy(true);
     try {
       await api("/api/snapshots", { method: "POST" });
-      toast({ title: "Snapshot captured", variant: "success" });
+      toast({ title: "Snapshot saved", variant: "success" });
       router.refresh();
     } catch (e) {
-      toast({ title: "Couldn't capture", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      toast({ title: "Couldn't save a snapshot", description: e instanceof Error ? e.message : undefined, variant: "error" });
     } finally {
       setBusy(false);
     }
   }
 
   async function restore(snap: Snap) {
+    const yes = await confirm({
+      title: "Restore this snapshot?",
+      body: `Your boards go back to how they were ${timeAgo(snap.createdAt)}: ${plural(snap.boardCount, "board")}, ${plural(snap.ticketCount, "ticket")}. Boards made since then stay. What you have now is saved as a snapshot first, so you can come back to it.`,
+      action: "Restore boards",
+      danger: false,
+    });
+    if (!yes) return;
     setBusy(true);
     try {
       await api(`/api/snapshots/${snap.id}/restore`, { method: "POST" });
-      toast({ title: "Boards restored", description: "A safety snapshot of the previous state was saved.", variant: "success" });
-      setRestoring(null);
+      toast({ title: "Boards restored", description: "What you had before is saved as a snapshot.", variant: "success" });
       router.refresh();
     } catch (e) {
-      toast({ title: "Restore failed", description: e instanceof Error ? e.message : undefined, variant: "error" });
+      toast({ title: "Couldn't restore", description: e instanceof Error ? e.message : undefined, variant: "error" });
     } finally {
       setBusy(false);
     }
   }
 
   async function del(snap: Snap) {
-    setSnapshots((prev) => prev.filter((s) => s.id !== snap.id));
+    const yes = await confirm({ title: "Delete this snapshot?", body: "You won't be able to restore your boards to it.", action: "Delete snapshot" });
+    if (!yes) return;
     try {
       await api(`/api/snapshots/${snap.id}`, { method: "DELETE" });
-    } catch {
-      router.refresh();
+      setSnapshots((prev) => prev.filter((s) => s.id !== snap.id));
+    } catch (e) {
+      toast({ title: "Couldn't delete the snapshot", description: e instanceof Error ? e.message : undefined, variant: "error" });
     }
   }
 
@@ -84,9 +94,8 @@ export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
             <History className="h-4.5 w-4.5" />
           </span>
           <div className="text-sm text-fg-muted">
-            KanbAi automatically captures your boards <strong className="text-fg">before an agent starts working</strong>,
-            once per agent session. Manual edits start a fresh session. Restore any point below — the current state is
-            saved first, so a restore is always undoable.
+            KanbAi saves a copy of your boards before an agent starts working on them. Restore any of them below. What you
+            have now is saved first, so you can always go back.
           </div>
         </div>
         <Button variant="secondary" onClick={takeSnapshot} disabled={busy} className="shrink-0">
@@ -98,7 +107,7 @@ export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
         <EmptyState
           icon={History}
           title="No snapshots yet"
-          description="One will be captured automatically the next time an agent makes a change — or take one now."
+          description="The next one is taken when an agent makes a change. You can also take one now."
         />
       ) : (
         <div className="space-y-2">
@@ -116,22 +125,21 @@ export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <Badge tone={meta.tone}>{meta.label}</Badge>
-                    <span className="truncate text-sm font-medium">
+                    <span dir="auto" className="truncate text-sm font-medium">
                       {s.reason || (s.agentName ? `Before ${s.agentName}` : "Snapshot")}
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-fg-subtle" suppressHydrationWarning>
-                    {timeAgo(s.createdAt)} · {s.boardCount} board{s.boardCount === 1 ? "" : "s"} · {s.ticketCount} ticket
-                    {s.ticketCount === 1 ? "" : "s"}
+                    {timeAgo(s.createdAt)} · {plural(s.boardCount, "board")} · {plural(s.ticketCount, "ticket")}
                   </div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => setRestoring(s)}>
+                <Button variant="secondary" size="sm" onClick={() => void restore(s)} disabled={busy}>
                   <RotateCcw className="h-3.5 w-3.5" /> Restore
                 </Button>
                 <button
                   onClick={() => del(s)}
                   aria-label="Delete snapshot"
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-surface-2 hover:text-danger cursor-pointer"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-danger-soft hover:text-danger cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -139,27 +147,6 @@ export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
             );
           })}
         </div>
-      )}
-
-      {restoring && (
-        <Modal open onClose={() => setRestoring(null)} title="Restore this snapshot?" size="sm">
-          <div className="space-y-4">
-            <p className="text-sm text-fg-muted">
-              Your boards will be reset to <strong className="text-fg">{timeAgo(restoring.createdAt)}</strong> (
-              {restoring.boardCount} board{restoring.boardCount === 1 ? "" : "s"}, {restoring.ticketCount} ticket
-              {restoring.ticketCount === 1 ? "" : "s"}). Boards created after the snapshot are left untouched. The current
-              state is saved as a snapshot first, so you can undo this.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setRestoring(null)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={() => restore(restoring)} disabled={busy}>
-                {busy ? "Restoring…" : "Restore boards"}
-              </Button>
-            </div>
-          </div>
-        </Modal>
       )}
     </div>
   );

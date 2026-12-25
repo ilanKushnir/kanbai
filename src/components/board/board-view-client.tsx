@@ -3,18 +3,10 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { CalendarDays, Columns3 } from "lucide-react";
+import type { AgentLite, MemberLite } from "./board-model";
 import { WeekView } from "./week-view";
 import { cn } from "@/lib/utils";
 import type { BoardData } from "@/lib/services/boards";
-
-type AgentLite = {
-  id: string;
-  name: string;
-  color: string;
-  kind: string;
-  ownerUserId: string | null;
-  ownerName: string | null;
-};
 
 /**
  * The board is highly interactive (dnd-kit) and owns all its state from props,
@@ -39,7 +31,7 @@ function subscribeToStorage(onChange: () => void) {
 export function BoardViewClient(props: {
   board: BoardData;
   agents: AgentLite[];
-  members?: { id: string; name: string; avatarUrl?: string | null; avatarColor?: string | null }[];
+  members?: MemberLite[];
   currentUser?: { id: string; name: string } | null;
   weekStartsOn?: number;
   initialTicketId?: string;
@@ -62,10 +54,9 @@ export function BoardViewClient(props: {
   // In-session choice, scoped to the board it was made on (client-side board
   // switches can keep this component instance alive).
   const [override, setOverride] = React.useState<{ boardId: string; mode: ViewMode } | null>(null);
-  // A ticket deep-link (from search) stays on kanban, where the modal opens.
   const mode: ViewMode =
     (override?.boardId === props.board.id ? override.mode : null) ??
-    (storedMode === "week" && !props.initialTicketId ? "week" : "kanban");
+    (storedMode === "week" ? "week" : "kanban");
 
   function switchMode(next: ViewMode) {
     setOverride({ boardId: props.board.id, mode: next });
@@ -86,6 +77,7 @@ export function BoardViewClient(props: {
         members={props.members}
         currentUser={props.currentUser}
         weekStartsOn={props.weekStartsOn}
+        initialTicketId={props.initialTicketId}
         switcher={switcher}
       />
     );

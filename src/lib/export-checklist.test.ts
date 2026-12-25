@@ -17,6 +17,7 @@ const data: ExportData = {
       id: "b1",
       name: "Roadmap <script>alert(1)</script>",
       slug: "roadmap",
+      archived: false,
       columns: [
         {
           id: "c1",
@@ -34,6 +35,10 @@ const data: ExportData = {
               dueDate: "2026-07-20",
               done: false,
               labels: ["infra"],
+              completedAt: null,
+              assignees: [],
+              subtasks: [],
+              comments: [],
               createdAt: "2026-07-01T00:00:00.000Z",
             },
             {
@@ -46,6 +51,10 @@ const data: ExportData = {
               dueDate: null,
               done: false,
               labels: [],
+              completedAt: null,
+              assignees: [],
+              subtasks: [],
+              comments: [],
               createdAt: "2026-07-02T00:00:00.000Z",
             },
           ],
@@ -66,6 +75,10 @@ const data: ExportData = {
               dueDate: null,
               done: true,
               labels: [],
+              completedAt: null,
+              assignees: [],
+              subtasks: [],
+              comments: [],
               createdAt: "2026-07-03T00:00:00.000Z",
             },
           ],
@@ -82,6 +95,7 @@ const data: ExportData = {
       priority: "urgent",
       pinned: false,
       status: "inbox",
+      subtasks: [],
       createdAt: "2026-07-10T00:00:00.000Z",
     },
     {
@@ -92,12 +106,24 @@ const data: ExportData = {
       priority: "none",
       pinned: false,
       status: "inbox",
+      subtasks: [],
       createdAt: "2026-07-11T00:00:00.000Z",
     },
   ],
 };
 
 const html = buildChecklistHtml(data);
+
+test("archived boards are backed up but not on the checklist", () => {
+  const archived = buildChecklistHtml({ ...data, boards: data.boards.map((b) => ({ ...b, archived: true })) });
+  assert.ok(!archived.includes('data-board="b1"'));
+  assert.match(archived, /<span id="total-count">2<\/span>/);
+});
+
+test("the day is the workspace's, not UTC's", () => {
+  // 22:30 UTC on the 16th is already the 17th in Jerusalem: the task of the 16th is overdue.
+  assert.match(buildChecklistHtml({ ...data, exportedAt: "2026-07-16T22:30:00.000Z" }), /Overdue <em>1</);
+});
 
 test("notes come before boards", () => {
   const notesAt = html.indexOf("unscheduled thought");

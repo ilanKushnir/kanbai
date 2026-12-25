@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/api";
 import { logActivity } from "@/lib/activity";
+import type { UserLite } from "@/lib/serialize";
 import type { Actor } from "./tickets";
 
 /**
@@ -49,6 +50,15 @@ export async function listBoardMembers(boardId: string): Promise<BoardMember[]> 
       level: implicit ? "edit" : levelByUser.get(m.user.id) ?? null,
     };
   });
+}
+
+/** Everyone in a workspace, as little of them as a card needs. */
+export async function workspaceUsers(workspaceId: string) {
+  const members = await db.workspaceMember.findMany({
+    where: { workspaceId },
+    select: { user: { select: { id: true, name: true, avatarUrl: true, avatarColor: true } } },
+  });
+  return new Map<string, UserLite>(members.map(({ user }) => [user.id, user]));
 }
 
 /** The users a ticket on this board can be assigned to: managers + granted members. */

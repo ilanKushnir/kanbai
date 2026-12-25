@@ -18,14 +18,14 @@ export function AcceptInviteButton({ token, label }: { token: string; label: str
       router.push("/");
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't accept invite");
+      setError(e instanceof Error ? e.message : "Couldn't accept the invite");
       setBusy(false);
     }
   }
 
   return (
     <div className="space-y-3">
-      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
       <Button variant="primary" size="lg" className="w-full" onClick={accept} disabled={busy}>
         {busy ? "Joining…" : label}
       </Button>

@@ -5,7 +5,7 @@
 // date. Safe to import on both the client and the server.
 
 import { addDays, parseYmd, startOfDay, ymd } from "./notes-schedule";
-import { PRIORITY_META, type Priority } from "./constants";
+import { LOCALE, PRIORITY_META, type Priority } from "./constants";
 
 export type WeekDay = {
   /** Local calendar day "YYYY-MM-DD" — the grouping key. */
@@ -15,9 +15,8 @@ export type WeekDay = {
 
 /** The local start-of-week containing `now`. `weekStartsOn`: 0 = Sunday … 6 = Saturday. */
 export function startOfWeek(now: Date, weekStartsOn = 0): Date {
-  const today = startOfDay(now);
-  const offset = (today.getDay() - weekStartsOn + 7) % 7;
-  return addDays(today, -offset);
+  const day = startOfDay(now);
+  return addDays(day, -((day.getDay() - weekStartsOn + 7) % 7));
 }
 
 /** The 7 days of the week beginning at `start` (a local start-of-week date). */
@@ -33,8 +32,8 @@ export function weekRangeLabel(days: WeekDay[]): string {
   const first = days[0].date;
   const last = days[days.length - 1].date;
   const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
-  const from = first.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const to = last.toLocaleDateString(undefined, {
+  const from = first.toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
+  const to = last.toLocaleDateString(LOCALE, {
     ...(sameMonth ? {} : { month: "short" as const }),
     day: "numeric",
   });

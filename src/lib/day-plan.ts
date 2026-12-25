@@ -81,9 +81,26 @@ export function nextPlan(section: PlanEntry[], previous: PlanEntry[] | undefined
  */
 export type Slot = { kind: "item"; id: string; part: DayPart | null } | { kind: "part"; part: DayPart };
 
+export const slotKey = (s: Slot) => (s.kind === "item" ? s.id : `part:${s.part}`);
+
+/** The section as slots, dividers included when split; `without` leaves out the dragged item. */
+export function slotsOf(items: { id: string; part?: DayPart | null }[], split: boolean, without?: string): Slot[] {
+  const rows = items.filter((it) => it.id !== without).map((it) => ({ kind: "item" as const, id: it.id, part: it.part ?? null }));
+  if (!split) return rows;
+  return [...rows.filter((r) => r.part === null), ...DAY_PARTS.flatMap((p): Slot[] => [{ kind: "part", part: p }, ...rows.filter((r) => r.part === p)])];
+}
+
+/** One step up or down without dragging, over a divider into the next part when split. Null at the ends. */
+export function step(items: { id: string; part?: DayPart | null }[], id: string, dir: -1 | 1, split: boolean): PlanEntry[] | null {
+  const slots = slotsOf(items, split);
+  const at = slots.findIndex((s) => slotKey(s) === id);
+  if (at < 0 || !slots[at + dir]) return null;
+  const before = slots[dir < 0 ? at - 1 : at + 2];
+  return dropInto(slotsOf(items, split, id), id, before ? slotKey(before) : null, split);
+}
+
 export function dropInto(slots: Slot[], id: string, before: string | null, split: boolean): PlanEntry[] {
-  const key = (s: Slot) => (s.kind === "item" ? s.id : `part:${s.part}`);
-  let at = before == null ? slots.length : slots.findIndex((s) => key(s) === before);
+  let at = before == null ? slots.length : slots.findIndex((s) => slotKey(s) === before);
   if (at < 0) at = slots.length;
 
   let part: DayPart | null = null;

@@ -16,6 +16,8 @@ import {
   MessageSquare,
   ListChecks,
   Pencil,
+  ArrowUp,
+  ArrowDown,
   UserRound,
   UserRoundCheck,
 } from "lucide-react";
@@ -29,7 +31,7 @@ import { textDirection } from "@/lib/text-direction";
 import { SubtaskList, SubtaskToggle, type CompleteChoice, type SubtaskEdit } from "./subtasks";
 import type { SubtaskItem } from "@/lib/subtask-list";
 import { DAY_PARTS, DAY_PART_LABEL, type DayPart } from "@/lib/day-plan";
-import { PART_ICON } from "./day-arrange";
+import { PART_ICON, type StepMove } from "./day-arrange";
 import { AssignMenu, PeopleOptions } from "./assign-menu";
 import { DayPicker } from "./quick-add";
 
@@ -48,6 +50,7 @@ export function Row({
   todayYmd,
   boards,
   showDay,
+  step,
   quiet,
   highlight,
   onToggleDone,
@@ -66,6 +69,8 @@ export function Row({
   todayYmd: string;
   boards: TodayBoard[];
   showDay: boolean;
+  /** Today and Tomorrow: one step up or down the day, without dragging. */
+  step?: StepMove;
   /** Today and Tomorrow, split: move it to a part of the day without dragging. */
   onPart?: (part: DayPart | null) => void;
   /** Focus: just the task, its board and priority — no columns, labels or counts; a plain task's menu is just Edit and Delete. */
@@ -145,7 +150,7 @@ export function Row({
         onEditNote(note, draft);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.shiftKey) {
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
           e.preventDefault();
           (e.target as HTMLTextAreaElement).blur();
         }
@@ -156,7 +161,8 @@ export function Row({
         }
       }}
       rows={Math.min(6, draft.split("\n").length)}
-      className="w-full resize-none rounded-md bg-surface-2 px-2 py-1 text-[0.95rem] leading-6 text-fg focus:outline-none"
+      aria-label="Task"
+      className="max-h-60 w-full resize-none rounded-md bg-surface-2 px-2 py-1 [field-sizing:content] text-[0.95rem] leading-6 text-fg focus:outline-none"
     />
   ) : isTicket ? (
     <Link
@@ -179,6 +185,7 @@ export function Row({
     >
       <span className="kb-strike">{firstLine}</span>
       {extra && <span className="text-fg-subtle"> …</span>}
+      <span className="sr-only">, edit</span>
     </button>
   );
 
@@ -214,10 +221,10 @@ export function Row({
             <Link href={`/boards/${ticket.board.slug}`} className="inline-flex items-center gap-1 hover:text-fg" dir="auto">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: tone(ticket.board.color).dot }} />
               {ticket.board.name}
-              {!quiet && ticket.number != null && <span className="text-fg-subtle/70">#{ticket.number}</span>}
+              {!quiet && ticket.number != null && <span className="text-fg-subtle">#{ticket.number}</span>}
             </Link>
           )}
-          {!quiet && ticket && !ticket.isDone && ticket.columnName && <span className="text-fg-subtle/80">{ticket.columnName}</span>}
+          {!quiet && ticket && !ticket.isDone && ticket.columnName && <span className="text-fg-subtle" dir="auto">{ticket.columnName}</span>}
           {!quiet && canAssign && ownership === "open" && (
             <AssignMenu ticket={ticket!} people={board?.people} meId={meId!} onAssign={(ids) => onAssign!(item, ids)}>
               <button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-border-strong px-1.5 py-px text-fg-subtle hover:border-fg-subtle hover:text-fg cursor-pointer" title="Take it, or hand it to someone">
@@ -228,12 +235,13 @@ export function Row({
           {subtasks.length > 0 && <SubtaskToggle items={subtasks} open={expanded} onClick={() => setExpanded((v) => !v)} />}
           {!quiet && ticket && ticket.commentCount > 0 && (
             <span className="inline-flex items-center gap-1">
-              <MessageSquare className="h-3 w-3" /> {ticket.commentCount}
+              <MessageSquare className="h-3 w-3" aria-hidden /> {ticket.commentCount}
+              <span className="sr-only">{ticket.commentCount === 1 ? "comment" : "comments"}</span>
             </span>
           )}
           {!quiet && ticket?.labels.map((l) => (
             <span key={l.id} className="inline-flex items-center gap-1 rounded-full px-1.5 py-px" style={{ backgroundColor: tone(l.color).bg, color: tone(l.color).fg }}>
-              {l.name}
+              <span dir="auto">{l.name}</span>
             </span>
           ))}
           {(quiet ? item.priority === "high" || item.priority === "urgent" : item.priority !== "none") && (
@@ -248,8 +256,9 @@ export function Row({
             </span>
           )}
           {!quiet && ticket?.createdByType === "agent" && (
-            <span className="inline-flex items-center gap-1 text-fg-subtle/80" title="Added by your agent">
-              <Sparkles className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 text-fg-subtle" title="Added by an agent">
+              <Sparkles className="h-3 w-3" aria-hidden />
+              <span className="sr-only">Added by an agent</span>
             </span>
           )}
         </div>
@@ -266,7 +275,7 @@ export function Row({
             <CalendarDays className="h-4 w-4" />
           </button>
         </DayPicker>
-        {(!quiet || note) && <Menu
+        {(!quiet || note || step?.up || step?.down) && <Menu
           align="end"
           contentClassName="w-52"
           trigger={
@@ -286,6 +295,26 @@ export function Row({
                   }}
                 >
                   <Pencil className="h-4 w-4 text-fg-subtle" /> Edit
+                </MenuItem>
+              )}
+              {!item.done && step?.up && (
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    step.up!();
+                  }}
+                >
+                  <ArrowUp className="h-4 w-4 text-fg-subtle" /> Move up
+                </MenuItem>
+              )}
+              {!item.done && step?.down && (
+                <MenuItem
+                  onClick={() => {
+                    close();
+                    step.down!();
+                  }}
+                >
+                  <ArrowDown className="h-4 w-4 text-fg-subtle" /> Move down
                 </MenuItem>
               )}
               {!quiet && !item.done && (

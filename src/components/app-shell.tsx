@@ -10,6 +10,8 @@ import { CommandPalette } from "@/components/command-palette";
 import { UserMenu, type WorkspaceOption } from "@/components/user-menu";
 import { SyncIndicator, useSyncSnapshot } from "@/components/sync-indicator";
 import * as sync from "@/lib/offline/sync-store";
+import { opTitle } from "@/lib/offline/today-sync";
+import { useToast } from "@/components/ui/toast";
 import { buildToday } from "@/lib/today-model";
 import { tone } from "@/components/ui/badge";
 import { POWERED_BY } from "@/lib/version";
@@ -95,6 +97,16 @@ function Shell({
 
   // Offline sync runs app-wide, so edits queued on Today go up from any page.
   React.useEffect(() => sync.startSync(syncScope), [syncScope]);
+  // A refused edit is said wherever you are by then.
+  const { toast } = useToast();
+  React.useEffect(() => {
+    const off = sync.onSyncEvent((e) => {
+      if (e.type !== "rejected") return;
+      const title = opTitle(sync.getSnapshot().data, e.op);
+      toast({ title: title ? `Couldn't save the change to “${title}”` : "Couldn't save a change", description: e.message, variant: "error" });
+    });
+    return () => void off();
+  }, [toast]);
   // The Today badge follows the device's copy (queued edits, offline launches).
   const syncData = useSyncSnapshot().data;
   const localTodayCount = React.useMemo(() => {
@@ -304,6 +316,10 @@ function Shell({
                 // Light the tab on touch, not after the route resolves.
                 onPointerDown={() => setOptimisticPath(item.href)}
                 onPointerCancel={() => setOptimisticPath(null)}
+                // Let go elsewhere: no click follows, so nothing opens.
+                onPointerUp={(e) => {
+                  if (!e.currentTarget.contains(document.elementFromPoint(e.clientX, e.clientY))) setOptimisticPath(null);
+                }}
                 onClick={() => setOptimisticPath(item.href)}
               >
                 <span className="relative grid h-8 place-items-center px-4">

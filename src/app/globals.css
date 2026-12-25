@@ -42,7 +42,7 @@
   --border-strong:#c6c6c6;
   --fg:           #0a0a0a;
   --fg-muted:     #525252;
-  --fg-subtle:    #6e6e6e;
+  --fg-subtle:    #686868;
 
   --primary:      var(--ink);
   --primary-hover:#2a2a2a;
@@ -56,10 +56,14 @@
   --success: #237a48;
   --success-fg: #ffffff;
   --success-soft: #e1f0e7;
-  --warning: #9a5b00;
+  --warning: #935600;
   --warning-soft: #f7e8c8;
-  --danger:  #c62f2f;
+  --danger:  #b92a2a;
+  --danger-fg: #ffffff;
   --danger-soft: #f9dede;
+
+  /* Edges of controls you tick: 3:1 on every surface, unlike the hairline borders. */
+  --control-border: #8a8a8a;
 
   --ring: color-mix(in oklab, var(--fg) 55%, transparent);
 
@@ -82,10 +86,10 @@
   --tone-blue-bg: rgba(47,143,237,0.13);    --tone-blue-fg: #1d6cc0;   --tone-blue-dot: #2f8fed;
 
   /* Ticket priority (dots + labels) */
-  --priority-low:    #6b7587;
-  --priority-medium: #2e7ce0;
-  --priority-high:   #c97501;
-  --priority-urgent: #c62f2f;
+  --priority-low:    #5f6879;
+  --priority-medium: #1d6cc0;
+  --priority-high:   #a35c00;
+  --priority-urgent: #b92a2a;
 
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.06);
   --shadow-md: 0 4px 16px -4px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.07);
@@ -102,7 +106,7 @@
   --border-strong:#3d3d3d;
   --fg:           #f5f5f5;
   --fg-muted:     #a6a6a6;
-  --fg-subtle:    #7d7d7d;
+  --fg-subtle:    #8c8c8c;
 
   --primary:      var(--paper);
   --primary-hover:#ffffff;
@@ -119,7 +123,10 @@
   --warning: #f3bb47;
   --warning-soft: #2e2410;
   --danger:  #ff7070;
+  --danger-fg: #1f0404;
   --danger-soft: #3a1414;
+
+  --control-border: #6e6e6e;
 
   --ring: color-mix(in oklab, var(--fg) 60%, transparent);
 
@@ -175,6 +182,7 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
   --color-danger-soft: var(--danger-soft);
 
   --color-ring: var(--ring);
@@ -294,7 +302,13 @@ body {
     transition-duration: 0.001ms !important;
     transition-delay: 0ms !important;
   }
+  /* A spinner that stands still looks stuck: it fades instead of turning. */
+  .animate-spin { animation: pulse-soft 1.6s ease-in-out infinite !important; }
 }
+
+/* A bottom sheet clears the home indicator; a centred dialog has nothing to clear. */
+:root { --sheet-pb: max(1.25rem, env(safe-area-inset-bottom)); }
+@media (min-width: 40rem) { :root { --sheet-pb: 1.25rem; } }
 
 /* Card drag affordance */
 .kb-dragging { box-shadow: var(--shadow-lg); transform: rotate(1.5deg) scale(1.02); cursor: grabbing; }
@@ -306,7 +320,7 @@ body {
   width: 1.375rem;
   height: 1.375rem;
   border-radius: 9999px;
-  border: 1.5px solid var(--color-border-strong);
+  border: 1.5px solid var(--control-border);
   background: var(--color-surface);
   display: grid;
   place-items: center;
@@ -564,7 +578,11 @@ body {
    4. the row folds away and lands in "Done". */
 /* Layered so a utility like `absolute` on a check (board cards) still wins —
    unlayered CSS beats every Tailwind utility regardless of specificity. */
-@layer components { .kb-check { position: relative; } }
+@layer components { .kb-check, .kb-subcheck { position: relative; } }
+/* Fingers get a bigger target than the eye sees. */
+@media (pointer: coarse) {
+  button.kb-check::before, button.kb-subcheck::before { content: ""; position: absolute; inset: var(--kb-hit, -0.5625rem); }
+}
 .kb-check svg { stroke-dasharray: 24; stroke-dashoffset: 0; }
 .is-completing .kb-check { animation: check-press 0.46s var(--ease-out-emph); }
 .is-completing .kb-check svg { animation: check-draw 0.34s 0.06s var(--ease-out-soft) both; }
@@ -654,7 +672,7 @@ html.kb-plan-dragging, html.kb-plan-dragging *, html.kb-arranging, html.kb-arran
   width: 0.9375rem;
   height: 0.9375rem;
   border-radius: 0.3125rem;
-  border: 1.5px solid var(--color-border-strong);
+  border: 1.5px solid var(--control-border);
   background: var(--color-surface);
   display: grid;
   place-items: center;

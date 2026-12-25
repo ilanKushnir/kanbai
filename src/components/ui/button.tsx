@@ -12,7 +12,7 @@ const variants: Record<Variant, string> = {
   outline:
     "border border-border-strong text-fg hover:bg-surface-2",
   ghost: "text-fg-muted hover:bg-surface-2 hover:text-fg",
-  danger: "bg-danger text-white hover:bg-danger/90 shadow-sm",
+  danger: "bg-danger text-danger-fg hover:bg-danger/90 shadow-sm",
   subtle: "bg-primary-soft text-primary-soft-fg hover:brightness-95",
 };
 
@@ -29,19 +29,18 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: Size;
 }
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "secondary", size = "md", ...props }, ref) => (
-    <button
-      ref={ref}
-      className={cn(
-        "inline-flex items-center justify-center font-medium whitespace-nowrap transition-all",
-        "disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer active:translate-y-px active:scale-[0.98]",
-        variants[variant],
-        sizes[size],
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
+/** The look of a button, for a link that acts as one. */
+export function buttonClass(variant: Variant = "secondary", size: Size = "md", className?: string) {
+  return cn(
+    "inline-flex items-center justify-center font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,transform,scale,translate] duration-150",
+    "disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer active:translate-y-px active:scale-[0.98]",
+    variants[variant],
+    sizes[size],
+    className,
+  );
+}
+
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, ...props }, ref) => (
+  <button ref={ref} className={buttonClass(variant, size, className)} {...props} />
+));
 Button.displayName = "Button";
