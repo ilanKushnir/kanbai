@@ -333,7 +333,7 @@ function AgentCard({
   return (
     <div className={cn("rounded-2xl border border-border bg-surface p-4 shadow-card", disabled && "opacity-70")}>
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Avatar name={agent.name} color={agent.color} isAgent size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -351,7 +351,7 @@ function AgentCard({
           </div>
         </div>
         {holdsKey && (
-          <Button size="sm" variant={agent.lastSeenAt ? "outline" : "primary"} onClick={connect} disabled={busy === "connect" || disabled}>
+          <Button size="sm" variant={agent.lastSeenAt ? "outline" : "primary"} onClick={connect} disabled={busy === "connect" || disabled} className="max-sm:order-last max-sm:w-full">
             <Link2 className="h-3.5 w-3.5" /> {agent.lastSeenAt ? "Reconnect" : "Connect"}
           </Button>
         )}

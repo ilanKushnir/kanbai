@@ -56,19 +56,19 @@ export function SearchPage() {
     <div className="mx-auto w-full max-w-2xl px-4 py-5 md:px-6 md:py-8">
       <header className="mb-4">
         <h1 className="font-display text-[2rem] font-medium leading-tight">Search</h1>
-        <p className="mt-1 text-sm text-fg-muted">Boards, tickets and notes in this workspace.</p>
+        <p className="mt-1 text-sm text-fg-muted">Boards, tickets and tasks in this workspace.</p>
       </header>
 
       <div className="sticky top-2 z-10 rounded-2xl border border-border bg-surface/95 p-2 shadow-card backdrop-blur md:top-4">
-        <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3">
+        <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 focus-within:ring-2 focus-within:ring-ring">
           <Search className="h-5 w-5 shrink-0 text-fg-subtle" />
           <input
             ref={inputRef}
             dir="auto"
-            aria-label="Search boards, tickets and notes"
+            aria-label="Search boards, tickets and tasks"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search boards, tickets, notes…"
+            placeholder="Search boards, tickets, tasks…"
             className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-fg-subtle"
             inputMode="search"
             enterKeyHint="search"
@@ -104,14 +104,14 @@ export function SearchPage() {
                   href={`/boards/${t.boardSlug}?ticket=${t.id}`}
                   icon={<span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: priorityMeta(t.priority).color }} />}
                   title={t.title}
-                  subtitle={`${t.boardName}${t.column ? ` · ${t.column}` : ""}`}
+                  subtitle={<><bdi>{t.boardName}</bdi>{t.column && <> · <bdi>{t.column}</bdi></>}</>}
                 />
               ))}
             </ResultSection>
 
-            <ResultSection title="Notes" icon={NotebookPen} count={results.notes.length}>
+            <ResultSection title="Tasks" icon={NotebookPen} count={results.notes.length}>
               {results.notes.map((n) => (
-                <ResultLink key={n.id} href={`/today?focus=${n.id}`} icon={<Hash className="h-4 w-4 text-fg-subtle" />} title={n.body} subtitle={`Note · ${n.status}`} />
+                <ResultLink key={n.id} href={`/today?focus=${n.id}`} icon={<Hash className="h-4 w-4 text-fg-subtle" />} title={n.body} subtitle={n.status === "sorted" ? "Task, now a ticket" : n.status === "archived" ? "Archived task" : "Task"} />
               ))}
             </ResultSection>
           </>
@@ -145,7 +145,7 @@ function ResultSection({
   );
 }
 
-function ResultLink({ href, icon, title, subtitle }: { href: string; icon: React.ReactNode; title: string; subtitle: string }) {
+function ResultLink({ href, icon, title, subtitle }: { href: string; icon: React.ReactNode; title: string; subtitle: React.ReactNode }) {
   return (
     <Link
       href={href}

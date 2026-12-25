@@ -190,6 +190,9 @@ function noteGroup(day: string | null, today: string): string {
   return day;
 }
 
+const dayLabel = (group: string) =>
+  /^\d/.test(group) ? parseYmd(group).toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" }) : group;
+
 export function buildChecklistHtml(data: ExportData): string {
   const today = ymdInTz(new Date(data.exportedAt));
   const exportId = data.exportedAt.replace(/\D/g, "").slice(0, 14); // yyyymmddhhmmss
@@ -243,7 +246,7 @@ export function buildChecklistHtml(data: ExportData): string {
     .sort((a, b) => order(a[0]).localeCompare(order(b[0])))
     .map(
       ([g, items]) =>
-        `<div class="col"><h3>${esc(g)} <em>${items.length}</em></h3><ul>${items.map(noteRow).join("")}</ul></div>`,
+        `<div class="col"><h3>${esc(dayLabel(g))} <em>${items.length}</em></h3><ul>${items.map(noteRow).join("")}</ul></div>`,
     )
     .join("");
 

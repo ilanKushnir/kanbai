@@ -296,7 +296,7 @@ export function greetingFor(now: Date, name?: string | null): { greeting: string
 export function summaryLine(counts: TodayModel["counts"]): string {
   const open = counts.overdue + counts.today;
   if (open === 0 && counts.doneToday === 0) return "Nothing scheduled for today. Add something, or enjoy the quiet.";
-  if (open === 0) return `All clear — ${counts.doneToday} done today.`;
+  if (open === 0) return `All clear, ${counts.doneToday} done today.`;
   const parts: string[] = [];
   parts.push(`${open} to do`);
   if (counts.overdue) parts.push(`${counts.overdue} overdue`);

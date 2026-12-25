@@ -20,7 +20,7 @@ const timeLabel = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hou
 
 /**
  * The connection pill. Silent while everything is in sync; otherwise one of:
- *   Offline · saved 9:41 · 2 to sync   (tap to retry)
+ *   Offline · saved 9:41 / Offline · 2 to sync   (tap to retry)
  *   Syncing 2…  /  Updating…           (only if it takes longer than a beat)
  *   Synced                             (briefly, after offline edits went up)
  *   Sign in to sync 2                  (the session expired)
@@ -68,7 +68,9 @@ export function SyncIndicator({ className }: { className?: string }) {
     content = (
       <Link href="/login" className="flex items-center gap-1.5">
         <CloudOff className="h-3.5 w-3.5" />
-        Sign in to sync{pending ? ` ${pending}` : ""}
+        <span>
+          Sign in<span className="max-sm:sr-only"> to sync{pending ? ` ${pending}` : ""}</span>
+        </span>
       </Link>
     );
   } else if (!online) {
@@ -83,7 +85,7 @@ export function SyncIndicator({ className }: { className?: string }) {
       >
         <CloudOff className="h-3.5 w-3.5 shrink-0" />
         <span>Offline</span>
-        {baseAt && <span className="hidden text-fg-subtle sm:inline">· saved {timeLabel(baseAt)}</span>}
+        {baseAt && !pending && <span className="hidden text-fg-subtle sm:inline">· saved {timeLabel(baseAt)}</span>}
         {pending > 0 && (
           <span className="text-fg-subtle">
             · {pending}

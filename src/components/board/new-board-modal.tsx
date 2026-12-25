@@ -4,13 +4,11 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { ColorPicker } from "./color-picker";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, Label } from "@/components/ui/input";
 import { api } from "@/lib/client-api";
-import { BOARD_COLORS } from "@/lib/constants";
-import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
 
 export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const router = useRouter();
@@ -82,25 +80,7 @@ export function NewBoardButton({ defaultOpen = false }: { defaultOpen?: boolean 
               rows={2}
             />
           </div>
-          <div>
-            <div className="mb-1.5 text-xs font-medium text-fg-muted">Color</div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Color">
-              {BOARD_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  aria-pressed={color === c}
-                  aria-label={c}
-                  className={cn(
-                    "h-7 w-7 rounded-full transition-transform cursor-pointer",
-                    color === c ? "ring-2 ring-offset-2 ring-offset-surface scale-110" : "hover:scale-105",
-                  )}
-                  style={{ backgroundColor: tone(c).dot, boxShadow: color === c ? `0 0 0 2px ${tone(c).dot}` : undefined }}
-                />
-              ))}
-            </div>
-          </div>
+          <ColorPicker value={color} onChange={setColor} />
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={close}>
               Cancel

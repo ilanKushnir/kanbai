@@ -74,7 +74,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     return (
       <AuthShell
         title={title}
-        subtitle={`${subtitle} This invite is for an existing KanbAi account — sign in to accept it.`}
+        subtitle={`${subtitle} Sign in with your KanbAi account to accept it.`}
       >
         <AuthForm mode="login" submitLabel="Sign in to join" redirectTo={`/invite/${token}`} />
       </AuthShell>

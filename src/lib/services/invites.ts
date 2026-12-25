@@ -73,7 +73,7 @@ export async function createWorkspaceInvite(opts: {
   if (!user) {
     throw new HttpError(
       422,
-      "No KanbAi account uses that email. Workspace invites are for existing accounts — a system admin must create the account first.",
+      "No KanbAi account uses that email. Workspace invites are for existing accounts, so a system admin has to create the account first.",
       "unknown_email",
     );
   }
@@ -150,7 +150,7 @@ export async function redeemSystemInviteSignup(
   if (invite.kind !== "account") {
     throw new HttpError(
       403,
-      "This invite adds an existing account to a workspace — it can't create a new account. Sign in first, then open the invite link again.",
+      "This invite adds an existing account to a workspace. It can't create a new one. Sign in first, then open the invite link again.",
       "workspace_invite_signin_required",
     );
   }

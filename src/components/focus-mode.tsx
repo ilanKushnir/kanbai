@@ -51,7 +51,7 @@ export function FocusToggle({ className, showLabel }: { className?: string; show
       role="switch"
       aria-checked={focus}
       aria-label="Focus mode"
-      title={focus ? "Leave focus mode" : "Focus mode — just today and tomorrow"}
+      title={focus ? "Leave focus mode" : "Focus mode: just today and tomorrow"}
       onClick={() => setFocus(!focus)}
       className={cn("group inline-flex shrink-0 items-center gap-2 rounded-full text-[0.75rem] font-medium cursor-pointer", focus ? "text-fg" : "text-fg-subtle hover:text-fg", className)}
     >

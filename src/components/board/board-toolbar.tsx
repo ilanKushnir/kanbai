@@ -44,7 +44,7 @@ export function Toolbar({
   return (
     <div className="flex items-center gap-2 px-4 pb-3 md:px-6 lg:px-8">
       {switcher}
-      <div className="relative">
+      <div className="relative min-w-0 max-sm:flex-1">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
         <input
           dir="auto"
@@ -52,7 +52,7 @@ export function Toolbar({
           onChange={(e) => search(e.target.value)}
           placeholder="Filter cards…"
           aria-label="Filter cards by text"
-          className="h-9 w-36 rounded-lg border border-border bg-surface pl-8 pr-3 text-sm outline-none transition-[width,border-color] duration-150 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-44 sm:focus:w-60"
+          className="h-9 w-full rounded-lg border border-border bg-surface pl-8 pr-3 text-sm outline-none transition-[width,border-color] duration-150 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-44 sm:focus:w-60"
         />
       </div>
 

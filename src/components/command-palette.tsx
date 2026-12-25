@@ -115,7 +115,7 @@ export function CommandPalette({
       })),
     },
     {
-      name: "Notes",
+      name: "Tasks",
       items: (found?.notes ?? []).map((n) => ({
         key: `o-${n.id}`,
         label: n.body.split("\n")[0],
@@ -166,7 +166,7 @@ export function CommandPalette({
               setPicked(0);
             }}
             role="combobox"
-            aria-label="Search boards, tickets and notes, or jump to a page"
+            aria-label="Search boards, tickets and tasks, or jump to a page"
             aria-expanded
             aria-controls={listId}
             aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}

@@ -177,7 +177,6 @@ function Shell({
             <Logo />
           </Link>
           <div className="ml-auto flex items-center gap-2">
-            <SyncIndicator />
             <NotificationBell />
             <FocusToggle />
           </div>
@@ -243,7 +242,10 @@ function Shell({
           </div>
         </div>
 
-        <div className="mt-auto border-t border-border p-2.5">
+        <div className="mt-auto px-3 pb-2.5">
+          <SyncIndicator />
+        </div>
+        <div className="border-t border-border p-2.5">
           <div className="mb-1 flex items-center gap-1">
             <button
               type="button"

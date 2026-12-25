@@ -47,7 +47,7 @@ export function MembersManager({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="font-display mb-1 text-[2rem] font-medium leading-tight">Settings</h1>
       <p className="mb-5 text-sm text-fg-muted">Who can use this workspace.</p>
       <SettingsTabs isManager={true} />
       <header className="mb-5 flex items-end justify-between gap-4">

@@ -39,7 +39,7 @@ export const POST = handler(
     const plain = htmlToPlainText(note.body);
     const firstLine = htmlToPlainText(note.body.split("\n")[0] ?? "");
     const title = input.title ?? (firstLine || plain).slice(0, 200).trim();
-    if (!title) throw new HttpError(422, "Note is empty — provide a title.");
+    if (!title) throw new HttpError(422, "Note is empty. Provide a title.");
     const description =
       input.description ?? (note.body.trim() !== firstLine.trim() ? note.body : undefined);
 

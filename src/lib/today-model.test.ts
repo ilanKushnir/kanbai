@@ -99,7 +99,7 @@ test("greeting and summary", () => {
   assert.equal(greetingFor(new Date(2026, 9, 13, 8), "Ilan Kushnir").greeting, "Good morning, Ilan.");
   assert.equal(greetingFor(new Date(2026, 9, 13, 20), null).period, "evening");
   assert.equal(summaryLine({ overdue: 1, today: 2, doneToday: 3, inbox: 0 }), "3 to do · 1 overdue · 3 done");
-  assert.equal(summaryLine({ overdue: 0, today: 0, doneToday: 2, inbox: 0 }), "All clear — 2 done today.");
+  assert.equal(summaryLine({ overdue: 0, today: 0, doneToday: 2, inbox: 0 }), "All clear, 2 done today.");
 });
 
 const me = "u-me";

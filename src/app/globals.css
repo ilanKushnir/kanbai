@@ -196,8 +196,16 @@
   --font-display: var(--font-inter-tight), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-* {
-  border-color: var(--color-border);
+/* In a layer, so a border-*, rounded-* or outline-* class on the element wins. */
+@layer base {
+  *, ::before, ::after {
+    border-color: var(--color-border);
+  }
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
 }
 
 html {
@@ -242,13 +250,6 @@ body {
   background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover { background: var(--color-fg-subtle); background-clip: content-box; }
-
-/* Focus ring */
-:where(button, a, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
 
 /* Canvas wash — a faint vermilion breath in one corner so the big flat canvas
    doesn't read as dead space. */

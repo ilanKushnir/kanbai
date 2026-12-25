@@ -4,14 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Settings2, Copy, Check, Archive, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { ColorPicker } from "./color-picker";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, Label } from "@/components/ui/input";
-import { tone } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { useCopy } from "@/components/ui/use-copy";
 import { api } from "@/lib/client-api";
-import { BOARD_COLORS } from "@/lib/constants";
-import { cn } from "@/lib/utils";
 
 export function BoardSettings({
   boardId,
@@ -86,7 +84,7 @@ export function BoardSettings({
         onClick={() => setOpen(true)}
         title="Board settings"
         aria-label="Board settings"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer max-md:h-10 max-md:w-10"
       >
         <Settings2 className="h-4 w-4" />
       </button>
@@ -107,25 +105,7 @@ export function BoardSettings({
               rows={2}
             />
           </div>
-          <div>
-            <Label>Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {BOARD_COLORS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setColor(c)}
-                  type="button"
-                  aria-label={c}
-                  aria-pressed={color === c}
-                  className={cn(
-                    "h-7 w-7 rounded-full transition-transform cursor-pointer",
-                    color === c ? "scale-110 ring-2 ring-offset-2 ring-offset-surface" : "hover:scale-105",
-                  )}
-                  style={{ backgroundColor: tone(c).dot, boxShadow: color === c ? `0 0 0 2px ${tone(c).dot}` : undefined }}
-                />
-              ))}
-            </div>
-          </div>
+          <ColorPicker value={color} onChange={setColor} />
 
           <div className="flex justify-end">
             <Button variant="primary" onClick={save} disabled={!dirty || busy}>

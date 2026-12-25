@@ -56,14 +56,14 @@ export function AdminDashboard({
     { label: "Workspaces", value: stats.workspaces, icon: Building2 },
     { label: "Boards", value: stats.boards, icon: Columns3 },
     { label: "Tickets", value: stats.tickets, icon: Ticket },
-    { label: "Notes", value: stats.notes, icon: NotebookPen },
+    { label: "Tasks", value: stats.notes, icon: NotebookPen },
     { label: "Agents", value: stats.agents, icon: Bot },
   ];
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-6 md:py-8">
       <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Control panel</h1>
+        <h1 className="font-display text-[2rem] font-medium leading-tight">Control panel</h1>
         <p className="mt-1 text-sm text-fg-muted">Everything across this KanbAi instance.</p>
       </header>
 
@@ -189,8 +189,8 @@ function WorkspaceItem({ ws, first }: { ws: WorkspaceRow; first: boolean }) {
         <div className="truncate text-xs text-fg-subtle">owner: {ws.ownerEmail || ws.ownerName}</div>
       </div>
       <div className="hidden gap-4 text-xs text-fg-subtle sm:flex">
-        <span>{ws.members} members</span>
-        <span>{ws.boards} boards</span>
+        <span>{ws.members} {ws.members === 1 ? "member" : "members"}</span>
+        <span>{ws.boards} {ws.boards === 1 ? "board" : "boards"}</span>
       </div>
       <button
         onClick={del}

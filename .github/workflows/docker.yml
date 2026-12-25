@@ -53,6 +53,28 @@ jobs:
             type=sha,format=short
             type=raw,value=latest,enable={{is_default_branch}}
 
+      # Start it the way production does before anyone can pull it.
+      - name: Build for the start check
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: kanbai:check
+          cache-from: type=gha
+
+      - name: Check that it starts
+        run: |
+          docker run -d --name check -p 3000:3000 --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL=file:/app/data/kanbai.db -e KANBAI_KEY_PEPPER=check -e KANBAI_SEED=true \
+            -v kanbai-check:/app/data kanbai:check
+          if ! curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/api/ping; then
+            docker logs check
+            exit 1
+          fi
+          curl -fsS -o /dev/null http://localhost:3000/login
+          curl -fsS -o /dev/null http://localhost:3000/sw.js
+          curl -fsS -o /dev/null http://localhost:3000/api/v1/skill.md
+
       - name: Build & push
         uses: docker/build-push-action@v6
         with:

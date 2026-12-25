@@ -76,13 +76,13 @@ export default async function BoardPage({
     <div className="flex h-full flex-col">
       <header className="shrink-0 px-4 pt-6 pb-4 md:px-8">
         <div className="flex items-center gap-2.5">
-          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: t.dot }} />
-          <h1 dir="auto" className="font-display text-[1.6rem] font-medium leading-tight">{board.name}</h1>
+          <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.dot }} />
+          <h1 dir="auto" className="font-display min-w-0 text-[1.6rem] font-medium leading-tight">{board.name}</h1>
           <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-fg-subtle">
             {total}
           </span>
           {board.isPublic && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[0.6875rem] font-medium text-success">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[0.6875rem] font-medium text-success max-sm:hidden">
               public
             </span>
           )}
@@ -101,7 +101,7 @@ export default async function BoardPage({
             )}
           </div>
         </div>
-        {board.description && <p dir="auto" className="mt-1 text-sm text-fg-muted">{board.description}</p>}
+        {board.description && <p dir="auto" className="mt-1 w-fit text-sm text-fg-muted">{board.description}</p>}
       </header>
 
       <div className="min-h-0 flex-1">

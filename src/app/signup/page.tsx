@@ -37,7 +37,7 @@ export default async function SignupPage() {
   return (
     <AuthShell
       title="Set up KanbAi"
-      subtitle="Create the first account — it becomes the instance admin and owns the global control panel."
+      subtitle="The first account is the admin of this KanbAi and can invite everyone else."
     >
       <AuthForm mode="signup" submitLabel="Create admin account" />
     </AuthShell>

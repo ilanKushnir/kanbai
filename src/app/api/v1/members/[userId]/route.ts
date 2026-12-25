@@ -83,5 +83,5 @@ export const DELETE = handler(async (req: Request, { params }: Ctx) => {
     action: "member.removed",
     meta: { workspaceId: agent.workspaceId, userId },
   });
-  return ok({ ok: true, removed: { userId }, note: "Membership only — the account and its data are untouched." });
+  return ok({ ok: true, removed: { userId }, note: "Membership only. The account and its data are untouched." });
 });

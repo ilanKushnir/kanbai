@@ -127,8 +127,8 @@ export function ActivityList({
               <Icon className="h-3 w-3" />
             </span>
             <div className="min-w-0 flex-1 text-[0.8125rem] leading-5">
-              <span className="font-medium text-fg">{a.actorName}</span>
-              {a.actorOwnerName && <span className="text-fg-subtle"> · {a.actorOwnerName}</span>}{" "}
+              <bdi className="font-medium text-fg">{a.actorName}</bdi>
+              {a.actorOwnerName && <span className="text-fg-subtle"> · <bdi>{a.actorOwnerName}</bdi></span>}{" "}
               <span className="text-fg-muted">{d.verb}</span>{" "}
               {d.ref && <span className="text-fg-subtle">{d.ref} </span>}
               {d.target &&
@@ -140,7 +140,8 @@ export function ActivityList({
                   <span dir="auto">{d.target}</span>
                 ))}
               {d.forYou && <span className="font-medium text-fg"> for you</span>}
-              {d.extra && <span className="text-fg-subtle"> {d.extra}</span>}
+              {/* The "·" or "→" stays outside, so a Hebrew name can't pull it (or the time) around. */}
+              {d.extra && <span className="text-fg-subtle"> {d.extra[0]} <bdi>{d.extra.slice(2)}</bdi></span>}
               <span className="ml-1.5 whitespace-nowrap text-[0.6875rem] text-fg-subtle" suppressHydrationWarning>{timeAgo(a.createdAt)}</span>
             </div>
           </li>

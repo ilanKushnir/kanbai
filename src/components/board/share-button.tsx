@@ -66,10 +66,11 @@ export function ShareButton({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-surface-2 cursor-pointer"
+        aria-label={isPublic ? "Share board (public now)" : "Share board"}
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium transition-colors hover:bg-surface-2 cursor-pointer max-md:h-10"
       >
-        {isPublic ? <Globe className="h-3.5 w-3.5 text-success" /> : <Share2 className="h-3.5 w-3.5" />}
-        Share
+        {isPublic ? <Globe className="h-4 w-4 text-success" /> : <Share2 className="h-4 w-4" />}
+        <span className="max-sm:hidden">Share</span>
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Share board" size="sm">

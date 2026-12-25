@@ -79,15 +79,15 @@ export function TrashView({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="font-display mb-1 text-[2rem] font-medium leading-tight">Settings</h1>
       <p className="mb-5 text-sm text-fg-muted">
-        Deleted notes and tickets are kept here for {retentionDays} days, then removed for good. Completed items are never
-        auto-deleted.
+        Deleted tasks and tickets are kept here for {retentionDays} days, then removed for good. Finished work is never
+        deleted on its own.
       </p>
       <SettingsTabs isManager={isManager} />
 
       {empty ? (
-        <EmptyState icon={Trash2} title="Nothing here" description="Deleted notes and tickets will show up here so you can put them back." />
+        <EmptyState icon={Trash2} title="Nothing here" description="Deleted tasks and tickets wait here in case you want them back." />
       ) : (
         <div className="space-y-6">
           {tickets.length > 0 && (
@@ -106,12 +106,12 @@ export function TrashView({
             </Group>
           )}
           {notes.length > 0 && (
-            <Group label="Notes" count={notes.length}>
+            <Group label="Tasks" count={notes.length}>
               {notes.map((n) => (
                 <Row
                   key={n.id}
                   icon={<NotebookPen className="h-4 w-4" />}
-                  title={n.body || "(empty note)"}
+                  title={n.body || "(empty task)"}
                   meta={`deleted ${timeAgo(n.deletedAt)}`}
                   busy={busy === n.id}
                   onRestore={() => act("restore", "note", n)}

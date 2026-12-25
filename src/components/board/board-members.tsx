@@ -100,10 +100,10 @@ export function BoardMembers({ boardId, boardName }: { boardId: string; boardNam
         onClick={openModal}
         title="Board members"
         aria-label="Board members"
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg cursor-pointer max-md:h-10"
       >
         <Users className="h-4 w-4" />
-        Members
+        <span className="max-sm:hidden">Members</span>
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Board members" description={boardName} size="md">

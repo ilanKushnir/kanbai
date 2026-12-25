@@ -230,8 +230,8 @@ function NotificationRow({
           {n.ticketTitle}
         </span>
         <span className="mt-0.5 block truncate text-[0.6875rem] text-fg-subtle" dir="auto">
-          {n.boardName}
-          {elsewhere && ` · ${n.workspaceName}`}
+          <bdi>{n.boardName}</bdi>
+          {elsewhere && <> · <bdi>{n.workspaceName}</bdi></>}
         </span>
       </span>
       {!n.read && <span aria-label="New" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-accent" />}

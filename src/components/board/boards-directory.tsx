@@ -183,7 +183,7 @@ function BoardCard({
             </h3>
           </div>
           {b.description && (
-            <p dir="auto" className="mt-1 line-clamp-2 text-[0.8125rem] text-fg-muted">
+            <p dir="auto" className="mt-1 line-clamp-2 w-fit text-[0.8125rem] text-fg-muted">
               {b.description}
             </p>
           )}

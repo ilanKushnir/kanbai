@@ -13,10 +13,10 @@ export const COLUMN_STAGES = ["intake", "backlog", "active", "done"] as const;
 export type ColumnStage = (typeof COLUMN_STAGES)[number];
 
 export const STAGE_META: Record<ColumnStage, { label: string; hint: string }> = {
-  intake: { label: "Ideas", hint: "Raw ideas & intake — not reviewed yet" },
+  intake: { label: "Ideas", hint: "New ideas, not reviewed yet" },
   backlog: { label: "Backlog", hint: "Reviewed and ready to pick up" },
   active: { label: "In Work", hint: "Being worked on right now" },
-  done: { label: "Done", hint: "Completed — cards here count as done" },
+  done: { label: "Done", hint: "Cards here count as done" },
 };
 
 export function isColumnStage(v: unknown): v is ColumnStage {

@@ -12,7 +12,7 @@ export const SORT_OPTIONS: { key: SortKey; label: string; hint: string; short: s
   { key: "newest", label: "Newest", hint: "Most recently created first", short: "Newest" },
   { key: "updated", label: "Recently updated", hint: "Last touched first", short: "Updated" },
   { key: "completed", label: "Recently completed", hint: "Latest finished first", short: "Completed" },
-  { key: "manual", label: "Manual", hint: "Your own order — drag to arrange", short: "Manual" },
+  { key: "manual", label: "Manual", hint: "Your own order. Drag to arrange", short: "Manual" },
 ];
 
 /** What a column shows when nothing was chosen: done columns by completion, the rest by due date. */

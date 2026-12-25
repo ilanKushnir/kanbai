@@ -131,7 +131,7 @@ export function Modal({
             )}
           </div>
         )}
-        <div className={cn("grow overflow-y-auto overscroll-contain px-5 pb-[var(--sheet-pb)]", !(title || !hideClose) && "pt-5")}>{children}</div>
+        <div className={cn("grow overflow-y-auto overscroll-contain px-5 pb-[var(--sheet-pb)] sm:rounded-b-[calc(1rem-1px)]", !(title || !hideClose) && "pt-5")}>{children}</div>
       </div>
     </div>,
     document.body,

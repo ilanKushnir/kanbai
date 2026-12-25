@@ -49,7 +49,7 @@ export default async function PublicBoardPage({ params }: { params: Promise<{ pu
       </header>
 
       {board.description && (
-        <p dir="auto" className="shrink-0 px-4 pt-3 text-sm text-fg-muted md:px-6">{board.description}</p>
+        <p dir="auto" className="w-fit shrink-0 px-4 pt-3 text-sm text-fg-muted md:px-6">{board.description}</p>
       )}
 
       <div className="min-h-0 flex-1 pt-3">

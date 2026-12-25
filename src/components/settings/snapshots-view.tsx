@@ -84,11 +84,11 @@ export function SnapshotsView({ snapshots: initial }: { snapshots: Snap[] }) {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="font-display mb-1 text-[2rem] font-medium leading-tight">Settings</h1>
       <p className="mb-5 text-sm text-fg-muted">Restore your boards to an earlier state.</p>
       <SettingsTabs isManager={true} />
 
-      <div className="mb-5 flex items-start justify-between gap-4 rounded-2xl border border-border bg-surface p-4">
+      <div className="mb-5 flex flex-col items-start justify-between gap-4 rounded-2xl sm:flex-row border border-border bg-surface p-4">
         <div className="flex gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
             <History className="h-4.5 w-4.5" />

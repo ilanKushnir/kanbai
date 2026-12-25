@@ -478,7 +478,8 @@ export function PlanView({
           <section className="sticky top-0 z-20 -mx-4 min-w-0 bg-bg/95 px-4 pt-2 pb-3 backdrop-blur-md max-lg:border-b max-lg:border-border/70 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <div className="flex items-center gap-2">
               <span key={rangeLabel} className="min-w-0 flex-1 truncate font-display text-lg font-medium animate-fade-in lg:text-xl">
-                {rangeLabel}
+                {view === "month" && <span className="sm:hidden">{anchor.toLocaleDateString(LOCALE, { month: "short", year: "numeric" })}</span>}
+                <span className={view === "month" ? "max-sm:hidden" : undefined}>{rangeLabel}</span>
               </span>
               <div className="flex items-center rounded-xl border border-border bg-surface">
                 <IconButton onClick={undo} disabled={!lastChange} label={lastChange ? `Undo: ${describe(lastChange, "undo", todayYmd)}` : "Nothing to undo"} className="rounded-l-xl">

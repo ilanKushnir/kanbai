@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -15,8 +16,14 @@ const TABS = [
 export function SettingsTabs({ isManager }: { isManager: boolean }) {
   const pathname = usePathname();
   const tabs = TABS.filter((t) => !t.managerOnly || isManager);
+  const nav = React.useRef<HTMLElement>(null);
+  // On a phone the row scrolls: start with the open tab in view.
+  React.useEffect(() => {
+    const current = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (nav.current && current) nav.current.scrollLeft = current.offsetLeft + current.offsetWidth / 2 - nav.current.clientWidth / 2;
+  }, [pathname]);
   return (
-    <nav aria-label="Settings" className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
+    <nav ref={nav} aria-label="Settings" className="relative mb-6 flex gap-1 overflow-x-auto border-b border-border">
       {tabs.map((t) => {
         const active = t.href === "/settings" ? pathname === "/settings" : pathname.startsWith(t.href);
         return (

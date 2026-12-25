@@ -106,7 +106,7 @@ export function AccountView({ isManager, user }: Props) {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6 md:py-8">
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">Settings</h1>
+      <h1 className="font-display mb-1 text-[2rem] font-medium leading-tight">Settings</h1>
       <p className="mb-5 text-sm text-fg-muted">Manage your profile and account security.</p>
       <SettingsTabs isManager={isManager} />
 
@@ -118,10 +118,10 @@ export function AccountView({ isManager, user }: Props) {
             <Avatar name={name || user.name} src={avatarUrl || null} color={avatarColor} size={56} />
             <div className="text-sm text-fg-muted">
               <div className="font-medium text-fg">{user.workspaceName}</div>
-              <div className="capitalize">{user.role} · member since {new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</div>
+              <div><span className="capitalize">{user.role}</span> · member since {new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</div>
             </div>
             {user.isSystemAdmin && (
-              <Badge tone="iris" className="ml-auto">
+              <Badge tone="iris" className="ml-auto shrink-0 whitespace-nowrap">
                 <ShieldCheck className="h-3 w-3" /> System admin
               </Badge>
             )}
