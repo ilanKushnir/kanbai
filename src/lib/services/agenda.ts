@@ -6,7 +6,7 @@ import { PRIORITY_META, type Priority } from "@/lib/constants";
 import { getDayPlans } from "@/lib/services/day-plans";
 import type { PlanEntry } from "@/lib/day-plan";
 import { addDaysYmd, endOfDayInTz, startOfDayInTz, todayYmd, workspaceTz, ymdInTz } from "@/lib/tz";
-import { serializeNote } from "./notes";
+import { noteListInclude, serializeNote } from "./notes";
 
 /**
  * The day's agenda — one plain, serializable object the agent API (`GET
@@ -165,10 +165,7 @@ export async function getAgenda(input: {
     db.note.findMany({
       where: { userId: input.userId, deletedAt: null, status: "inbox" },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-      include: {
-        attachments: true,
-        ticket: { select: { id: true, title: true, boardId: true } },
-      },
+      include: noteListInclude,
     }),
   ]);
 

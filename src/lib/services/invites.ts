@@ -154,6 +154,9 @@ export async function redeemSystemInviteSignup(
       "workspace_invite_signin_required",
     );
   }
+  // Claim it first: two people using one link at once must not both get in.
+  const claimed = await db.invite.updateMany({ where: { id: invite.id, status: "pending" }, data: { status: "accepted" } });
+  if (!claimed.count) throw new HttpError(400, "This invite is invalid or has expired.", "bad_invite");
   const user = await db.user.create({
     data: {
       email: data.email,
@@ -163,6 +166,9 @@ export async function redeemSystemInviteSignup(
       // A new account starts current — "What's new" is for releases they lived through.
       settings: JSON.stringify({ whatsNewSeen: LATEST_RELEASE_VERSION }),
     },
+  }).catch(async (e) => {
+    await db.invite.update({ where: { id: invite.id }, data: { status: "pending" } });
+    throw e;
   });
   await createWorkspaceForUser(user.id, `${data.name}'s Workspace`);
   await markInviteAccepted(invite.id, user.id);

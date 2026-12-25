@@ -29,5 +29,9 @@ export const GET = handler(async (req: Request) => {
     peopleWorkspaceIds: await agentWorkspaceIds(agent),
     scope,
   });
+  // Tasks are the owner's notes: a key without notes:read gets the tickets only.
+  if (!agent.scopes.split(",").includes("notes:read")) {
+    return ok({ ...agenda, inbox: [], notesToday: [], doneToday: { ...agenda.doneToday, notes: [] } });
+  }
   return ok(agenda);
 });

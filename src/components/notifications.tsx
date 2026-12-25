@@ -3,14 +3,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
-import { formatDistanceToNowStrict } from "date-fns";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu } from "@/components/ui/menu";
 import { api } from "@/lib/client-api";
 import type { SerializedNotification } from "@/lib/services/notifications";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 
 /** Fired by What's new when it closes, so the assigned pop-up waits its turn. */
 export const WHATS_NEW_CLOSED = "kanbai:whats-new-closed";
@@ -220,7 +219,7 @@ function NotificationRow({
       <Avatar name={n.actorName} isAgent={n.actorType === "agent"} size={compact ? 24 : 28} className="mt-0.5 text-[0.625rem]" />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-fg-muted">
-          <span className="font-medium text-fg">{n.actorName}</span> assigned you · {ago(n.createdAt)}
+          <span className="font-medium text-fg">{n.actorName}</span> assigned you · {timeAgo(n.createdAt)}
         </span>
         <span className={cn("mt-0.5 block truncate text-sm", n.read ? "text-fg-muted" : "font-medium text-fg")} dir="auto">
           {n.ticketNumber != null && <span className="text-fg-subtle">#{n.ticketNumber} </span>}
@@ -300,10 +299,4 @@ export function NotificationBell({ className }: { className?: string }) {
       )}
     </Menu>
   );
-}
-
-function ago(iso: string): string {
-  const d = new Date(iso);
-  if (Date.now() - d.getTime() < 60_000) return "just now";
-  return formatDistanceToNowStrict(d, { addSuffix: true });
 }

@@ -90,7 +90,7 @@ export function TrashView({
                   key={t.id}
                   icon={<KanbanSquare className="h-4 w-4" />}
                   title={t.title}
-                  meta={`${t.number != null ? `#${t.number} · ` : ""}${t.board} · deleted ${timeAgo(t.deletedAt)} ago`}
+                  meta={`${t.number != null ? `#${t.number} · ` : ""}${t.board} · deleted ${timeAgo(t.deletedAt)}`}
                   busy={busy === t.id}
                   onRestore={() => act("restore", "ticket", t)}
                   onPurge={() => act("purge", "ticket", t)}
@@ -105,7 +105,7 @@ export function TrashView({
                   key={n.id}
                   icon={<NotebookPen className="h-4 w-4" />}
                   title={n.body || "(empty note)"}
-                  meta={`deleted ${timeAgo(n.deletedAt)} ago`}
+                  meta={`deleted ${timeAgo(n.deletedAt)}`}
                   busy={busy === n.id}
                   onRestore={() => act("restore", "note", n)}
                   onPurge={() => act("purge", "note", n)}

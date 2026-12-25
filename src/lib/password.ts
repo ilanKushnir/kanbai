@@ -1,16 +1,20 @@
-import { scryptSync, randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { scrypt as scryptCallback, randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { promisify } from "node:util";
+
+// Off the main thread: a sign-in must not stall everyone else's requests.
+const scrypt = promisify<string, string, number, Buffer>(scryptCallback);
 
 /** Hash a password with scrypt. Stored as "salt:derivedKey" (both hex). */
-export function hashPassword(password: string): string {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const dk = scryptSync(password, salt, 64).toString("hex");
+  const dk = (await scrypt(password, salt, 64)).toString("hex");
   return `${salt}:${dk}`;
 }
 
-export function verifyPassword(password: string, stored: string | null | undefined): boolean {
+export async function verifyPassword(password: string, stored: string | null | undefined): Promise<boolean> {
   if (!stored || !stored.includes(":")) return false;
   const [salt, dk] = stored.split(":");
-  const calc = scryptSync(password, salt, 64);
+  const calc = await scrypt(password, salt, 64);
   const expected = Buffer.from(dk, "hex");
   if (expected.length !== calc.length) return false;
   return timingSafeEqual(expected, calc);

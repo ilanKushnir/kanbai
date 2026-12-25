@@ -2,13 +2,13 @@ import { handler, ok, created, HttpError } from "@/lib/api";
 import { requireAgent, requireScope } from "@/lib/agent-auth";
 import { agentNoteScope } from "@/lib/access";
 import { parse, readJson } from "@/lib/parse";
-import { createTaskV1Schema } from "@/lib/validation";
+import { createTaskV1Schema, isDay } from "@/lib/validation";
 import { createNote, listNotesForWorkspace, resolveWorkspaceUserId } from "@/lib/services/notes";
 import { resolveTaskDay, toSimpleTask } from "@/lib/services/simple-tasks";
 
 export const dynamic = "force-dynamic";
 
-const DAY_FILTER = /^(all|today|tomorrow|someday|\d{4}-\d{2}-\d{2})$/;
+const DAY_WORDS = ["all", "today", "tomorrow", "someday"];
 const STATUS_FILTERS = ["open", "done", "all"];
 
 /**
@@ -23,7 +23,7 @@ export const GET = handler(async (req: Request) => {
   const url = new URL(req.url);
   const day = url.searchParams.get("day") ?? "all";
   const status = url.searchParams.get("status") ?? "open";
-  if (!DAY_FILTER.test(day)) throw new HttpError(422, "Invalid day. One of: all, today, tomorrow, someday, YYYY-MM-DD");
+  if (!DAY_WORDS.includes(day) && !isDay(day)) throw new HttpError(422, "Invalid day. One of: all, today, tomorrow, someday, YYYY-MM-DD");
   if (!STATUS_FILTERS.includes(status)) throw new HttpError(422, `Invalid status. One of: ${STATUS_FILTERS.join(", ")}`);
 
   const userId = (await agentNoteScope(agent)) ?? (await resolveWorkspaceUserId(agent.workspaceId, {}));

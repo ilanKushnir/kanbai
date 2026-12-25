@@ -3,11 +3,10 @@ import { requireAgent, requireScope } from "@/lib/agent-auth";
 import { db } from "@/lib/db";
 import { resolveWorkspaceUserId } from "@/lib/services/notes";
 import { agentCalendar } from "@/lib/services/calendar-feeds";
+import { isDay } from "@/lib/validation";
 import { addDaysYmd, todayYmd, workspaceTz } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * GET /api/v1/calendar[?day=today|tomorrow|YYYY-MM-DD | ?from=&to=]
@@ -27,7 +26,7 @@ export const GET = handler(async (req: Request) => {
   const day = url.searchParams.get("day");
   const from = word(url.searchParams.get("from") ?? day);
   const to = word(url.searchParams.get("to") ?? day ?? from);
-  if (!DAY.test(from) || !DAY.test(to) || to < from) throw new HttpError(422, "Use day=today|tomorrow|YYYY-MM-DD, or from/to as YYYY-MM-DD (from ≤ to)");
+  if (!isDay(from) || !isDay(to) || to < from) throw new HttpError(422, "Use day=today|tomorrow|YYYY-MM-DD, or from/to as YYYY-MM-DD (from ≤ to)");
   if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 31) throw new HttpError(422, "At most 31 days at a time");
 
   const userId = agent.ownerUserId ?? (await resolveWorkspaceUserId(agent.workspaceId, {}));

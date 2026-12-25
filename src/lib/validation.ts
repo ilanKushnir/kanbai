@@ -101,13 +101,13 @@ export const updateMemberSchema = z.object({
 
 export const createBoardSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(500).optional(),
+  description: z.string().trim().max(2000).optional(),
   color: z.enum(BOARD_COLORS).optional(),
 });
 
 export const updateBoardSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
-  description: z.string().trim().max(500).nullable().optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
   color: z.enum(BOARD_COLORS).optional(),
   isPublic: z.boolean().optional(),
   archived: z.boolean().optional(),
@@ -324,7 +324,9 @@ export const reorderColumnsSchema = z.object({
 });
 
 /** Local calendar day "YYYY-MM-DD" (timezone-proof note scheduling). */
-export const dayString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const dayString = z.iso.date();
+/** A real calendar day: "2026-02-30" is not one. */
+export const isDay = (v: string) => dayString.safeParse(v).success;
 
 /** A day's arrangement on Today (see lib/day-plan). */
 export const dayPlanSchema = z.object({

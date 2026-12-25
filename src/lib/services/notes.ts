@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { HttpError } from "@/lib/api";
 import { ticketInclude, serializeTicket } from "@/lib/serialize";
 import { coarseBucket, dueFromDay, dayFromBucket } from "@/lib/notes-schedule";
-import { zonedTime, todayYmd, workspaceTz } from "@/lib/tz";
+import { todayYmd, workspaceTz } from "@/lib/tz";
 import { htmlToPlainText } from "@/lib/utils";
 import { liftChecklist, newSubtasks, parseSubtasks, MAX_SUBTASKS, type SubtaskItem } from "@/lib/subtask-list";
 import { createTicket, type Actor, type ColumnRef } from "./tickets";
@@ -27,11 +27,6 @@ export function notesToday(now = new Date()): string {
   return todayYmd(workspaceTz(), now);
 }
 
-/** A "YYYY-MM-DD" as an instant at noon in the workspace timezone. */
-export function dayToInstant(day: string): Date {
-  return zonedTime(day, 12, 0, workspaceTz());
-}
-
 const noteActor = (actor?: Actor | null): Actor => actor ?? { type: "system", name: "KanbAi" };
 const excerpt = (body: string) => htmlToPlainText(body).slice(0, 120);
 
@@ -40,7 +35,10 @@ const noteInclude = {
   ticket: { select: { id: true, title: true, boardId: true } },
 } as const;
 
-type NoteWithRelations = Awaited<ReturnType<typeof loadNote>>;
+/** For lists: attachments without their (large, base64) content. */
+export const noteListInclude = { ...noteInclude, attachments: { omit: { dataUrl: true } } } as const;
+
+type NoteWithRelations = Prisma.NoteGetPayload<{ include: typeof noteListInclude }>;
 
 async function loadNote(id: string) {
   const n = await db.note.findUnique({ where: { id }, include: noteInclude });
@@ -69,13 +67,20 @@ export function serializeNote(n: NoteWithRelations) {
       kind: a.kind,
       mimeType: a.mimeType,
       filename: a.filename,
-      dataUrl: a.dataUrl,
+      ...("dataUrl" in a ? { dataUrl: a.dataUrl as string } : {}),
       durationMs: a.durationMs,
     })),
     ticket: n.ticket ? { id: n.ticket.id, title: n.ticket.title, boardId: n.ticket.boardId } : null,
     createdAt: n.createdAt.toISOString(),
     updatedAt: n.updatedAt.toISOString(),
   };
+}
+
+/** The checklist inside a task's text, unless it wouldn't fit next to what's there: then the text stays whole. */
+function liftWithin(body: string, room: number) {
+  const lifted = liftChecklist(body);
+  if (lifted.items.length > room) return { text: body, items: [] };
+  return { text: lifted.text, items: newSubtasks(lifted.items.map((i) => i.title)).map((s, i) => ({ ...s, completed: lifted.items[i].completed })) };
 }
 
 /**
@@ -88,10 +93,9 @@ async function liftLegacyChecklists(where: Prisma.NoteWhereInput) {
     select: { id: true, body: true },
   });
   for (const r of rows) {
-    const { text, items } = liftChecklist(r.body);
+    const { text, items } = liftWithin(r.body, MAX_SUBTASKS);
     if (!items.length) continue;
-    const subtasks = newSubtasks(items.map((i) => i.title)).map((s, i) => ({ ...s, completed: items[i].completed }));
-    await db.note.update({ where: { id: r.id }, data: { body: text, subtasks: JSON.stringify(subtasks) } });
+    await db.note.update({ where: { id: r.id }, data: { body: text, subtasks: JSON.stringify(items) } });
   }
 }
 
@@ -100,20 +104,14 @@ export async function listNotesForUser(userId: string) {
   const notes = await db.note.findMany({
     where: { userId, deletedAt: null },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-    include: noteInclude,
+    include: noteListInclude,
   });
   return notes.map(serializeNote);
 }
 
 /**
- * Load a note and assert it belongs to the agent's workspace — i.e. its owner
- * is a member of that workspace. 404s otherwise so we never leak existence of
- * notes in other workspaces. Returns the raw note (with relations).
- */
-/**
  * Load a note that belongs to a member of `workspaceId`. Pass `restrictToUserId`
- * (an owned agent's note scope) to additionally require the note belongs to that
- * user — an owned, non-manager agent can only touch its owner's notes. A mismatch
+ * (an owned agent's note scope) to also require that it is that user's. A mismatch
  * 404s exactly like a missing note, so it never leaks another member's note ids.
  */
 export async function getWorkspaceNote(noteId: string, workspaceId: string, restrictToUserId?: string | null) {
@@ -145,7 +143,7 @@ export async function listNotesForWorkspace(
   const notes = await db.note.findMany({
     where,
     orderBy: [{ bucket: "asc" }, { position: "asc" }, { createdAt: "asc" }],
-    include: noteInclude,
+    include: noteListInclude,
   });
   return notes.map(serializeNote);
 }
@@ -216,12 +214,10 @@ export async function createNote(
     select: { position: true },
   });
   // A checklist written into the text becomes the task's subtasks.
-  const lifted = liftChecklist(body);
+  const given = newSubtasks(opts?.subtasks ?? []);
+  const lifted = liftWithin(body, MAX_SUBTASKS - given.length);
   body = lifted.text;
-  const subtasks = [
-    ...newSubtasks(lifted.items.map((i) => i.title)).map((s, i) => ({ ...s, completed: lifted.items[i].completed })),
-    ...newSubtasks(opts?.subtasks ?? []),
-  ].slice(0, MAX_SUBTASKS);
+  const subtasks = [...lifted.items, ...given];
   const note = await db.note.create({
     data: {
       ...(opts?.id ? { id: opts.id } : {}),
@@ -265,10 +261,10 @@ export async function updateNote(
   let list = nextSubtasks ?? parseSubtasks(before?.subtasks);
   let listChanged = nextSubtasks !== undefined;
   if (input.body !== undefined) {
-    const lifted = liftChecklist(input.body);
+    const lifted = liftWithin(input.body, MAX_SUBTASKS - list.length);
     if (lifted.items.length) {
       data.body = lifted.text;
-      list = [...list, ...newSubtasks(lifted.items.map((i) => i.title)).map((s, i) => ({ ...s, completed: lifted.items[i].completed }))];
+      list = [...list, ...lifted.items];
       listChanged = true;
     }
   }
@@ -276,7 +272,7 @@ export async function updateNote(
     list = list.map((s) => ({ ...s, completed: true }));
     listChanged = true;
   }
-  if (listChanged) data.subtasks = JSON.stringify(list.slice(0, MAX_SUBTASKS));
+  if (listChanged) data.subtasks = JSON.stringify(list);
   // Keep the coarse bucket cache in sync when the schedule changes.
   if (input.scheduledDay !== undefined) data.bucket = coarseBucket(input.scheduledDay, workspaceNow());
   const note = await db.note.update({ where: { id: noteId }, data, include: noteInclude });
@@ -301,7 +297,7 @@ export async function moveNote(
 ) {
   const targetIds = (
     await db.note.findMany({
-      where: { userId, scheduledDay },
+      where: { userId, scheduledDay, deletedAt: null, status: "inbox" },
       orderBy: { position: "asc" },
       select: { id: true },
     })
@@ -379,19 +375,15 @@ export async function promoteNote(
       dueDate: input.dueDate,
       labelIds: input.labelIds,
       labelNames: input.labelNames,
+      // Linked from the start and unique, so two requests at once can't make two tickets.
+      sourceNoteId: noteId,
       // The task's checklist comes along as the ticket's subtasks.
       subtasks: parseSubtasks(note.subtasks).map((s) => ({ title: s.title, completed: s.completed })),
     },
     actor,
   );
-
-  // One atomic step: link the ticket to its source note AND mark the note
-  // sorted — the note can never end up half-converted. "sorted" hides it from
-  // the inbox but keeps it (and the link back) fully recoverable.
-  await db.$transaction([
-    db.ticket.update({ where: { id: ticket.id }, data: { sourceNoteId: noteId } }),
-    db.note.update({ where: { id: noteId }, data: { status: "sorted" } }),
-  ]);
+  // "sorted" hides the note from Today but keeps it, and the link back, recoverable.
+  await db.note.update({ where: { id: noteId }, data: { status: "sorted" } });
   await logActivity({
     actor,
     action: "note.sorted",

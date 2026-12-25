@@ -53,10 +53,30 @@ export async function listBoardMembers(boardId: string): Promise<BoardMember[]> 
 
 /** The users a ticket on this board can be assigned to: managers + granted members. */
 export async function boardAssigneeUsers(boardId: string) {
-  const members = await listBoardMembers(boardId);
-  return members
-    .filter((m) => m.implicit || m.level !== null)
-    .map((m) => ({ id: m.userId, name: m.name, avatarUrl: m.avatarUrl, avatarColor: m.avatarColor }));
+  const board = await db.board.findUnique({ where: { id: boardId }, select: { id: true, workspaceId: true } });
+  if (!board) throw new HttpError(404, "Board not found");
+  return (await assigneeUsersByBoard([board])).get(boardId)!;
+}
+
+/** The same for many boards at once, in two queries. */
+export async function assigneeUsersByBoard(boards: { id: string; workspaceId: string }[]) {
+  const [members, grants] = await Promise.all([
+    db.workspaceMember.findMany({
+      where: { workspaceId: { in: [...new Set(boards.map((b) => b.workspaceId))] } },
+      select: { workspaceId: true, role: true, user: { select: { id: true, name: true, avatarUrl: true, avatarColor: true } } },
+      orderBy: { user: { name: "asc" } },
+    }),
+    db.boardAccess.findMany({ where: { boardId: { in: boards.map((b) => b.id) } }, select: { boardId: true, userId: true } }),
+  ]);
+  const granted = new Set(grants.map((g) => `${g.boardId} ${g.userId}`));
+  return new Map(
+    boards.map((b) => [
+      b.id,
+      members
+        .filter((m) => m.workspaceId === b.workspaceId && (m.role !== "member" || granted.has(`${b.id} ${m.user.id}`)))
+        .map((m) => m.user),
+    ]),
+  );
 }
 
 /**

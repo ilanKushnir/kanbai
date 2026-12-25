@@ -52,11 +52,13 @@ export const POST = handler(async (req: Request) => {
   const headers: Record<string, string> = {};
   if (process.env.KANBAI_WHISPER_API_KEY) headers.Authorization = `Bearer ${process.env.KANBAI_WHISPER_API_KEY}`;
 
-  const res = await fetch(endpoint, { method: "POST", headers, body: upstream });
+  const res = await fetch(endpoint, { method: "POST", headers, body: upstream, signal: AbortSignal.timeout(120_000) }).catch(() => {
+    throw new HttpError(502, "The transcription service didn't answer. Try again.", "whisper_unreachable");
+  });
   if (!res.ok) {
     throw new HttpError(502, `Whisper backend returned ${res.status}`, "whisper_backend_error");
   }
-  const data = (await res.json()) as { text?: unknown; transcript?: unknown; language?: unknown; duration?: unknown };
+  const data = (await res.json().catch(() => ({}))) as { text?: unknown; transcript?: unknown; language?: unknown; duration?: unknown };
   const rawText = typeof data.text === "string" ? data.text : typeof data.transcript === "string" ? data.transcript : "";
   const text = rawText.trim();
   if (!text) throw new HttpError(422, "No speech was recognized", "empty_transcript");

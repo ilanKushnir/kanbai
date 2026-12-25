@@ -360,7 +360,7 @@ function AgentCard({
             <span>{meta.label}</span>
             <span>·</span>
             <span suppressHydrationWarning>
-              {agent.lastSeenAt ? `seen ${timeAgo(agent.lastSeenAt)} ago` : "never connected"}
+              {agent.lastSeenAt ? `seen ${timeAgo(agent.lastSeenAt)}` : "never connected"}
             </span>
           </div>
         </div>

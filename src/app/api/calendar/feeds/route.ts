@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nanoid } from "nanoid";
+import { randomUUID } from "node:crypto";
 import { handler, ok, created, HttpError } from "@/lib/api";
 import { getCurrentContext } from "@/lib/auth";
 import { parse, readJson } from "@/lib/parse";
@@ -39,7 +39,7 @@ export const POST = handler(async (req: Request) => {
   const probe = await probeFeed(url);
   const used = new Set(settings.calendarFeeds.map((f) => f.color));
   const feed: CalendarFeed = {
-    id: nanoid(10),
+    id: randomUUID(),
     url,
     name: input.name || probe.name || "Calendar",
     color: FEED_COLORS.find((c) => !used.has(c)) ?? FEED_COLORS[settings.calendarFeeds.length % FEED_COLORS.length],

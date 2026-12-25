@@ -7,7 +7,7 @@ import test from "node:test";
 // and a cancelled/void drag must not strand an optimistic move.
 const boardView = readFileSync("src/components/board/board-view.tsx", "utf8");
 const tickets = readFileSync("src/lib/services/tickets.ts", "utf8");
-const columnRoute = readFileSync("src/app/api/columns/[columnId]/route.ts", "utf8");
+const boardsSvc = readFileSync("src/lib/services/boards.ts", "utf8");
 
 test("Board uses a pointer-first collision strategy so empty columns/bands are droppable", () => {
   // pointerWithin → rectIntersection, with a closestCenter fallback for dead space.
@@ -79,7 +79,6 @@ test("Server keeps a column grouped by sub-state band so column-wide positions s
 
 test("Editing a column's sub-states reconciles each ticket's stored sub-state", () => {
   assert.match(tickets, /export async function reconcileColumnSubStates\(/);
-  // The internal column PATCH must invoke it when the band list changes.
-  assert.match(columnRoute, /reconcileColumnSubStates\(columnId\)/);
-  assert.match(columnRoute, /if \(input\.subStates !== undefined\)/);
+  // The one column update behind both APIs must invoke it when the band list changes.
+  assert.match(boardsSvc, /if \(input\.subStates !== undefined\) await reconcileColumnSubStates\(columnId\)/);
 });

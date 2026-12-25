@@ -107,7 +107,7 @@ test("system invite (by the system admin) can register a new account", async () 
   const user = await redeemSystemInviteSignup(valid, {
     email: "nina@inv.test",
     name: "Nina",
-    passwordHash: hashPassword("hunter2hunter2"),
+    passwordHash: await hashPassword("hunter2hunter2"),
   });
 
   assert.equal(user.systemRole, "user");
@@ -184,11 +184,11 @@ test("a workspace invite can never register a new account at signup", async () =
   });
   const usersBefore = await db.user.count();
   await assert.rejects(
-    () =>
+    async () =>
       redeemSystemInviteSignup(invite, {
         email: "impostor@inv.test",
         name: "Impostor",
-        passwordHash: hashPassword("hunter2hunter2"),
+        passwordHash: await hashPassword("hunter2hunter2"),
       }),
     (e: unknown) => e instanceof HttpError && e.status === 403,
   );

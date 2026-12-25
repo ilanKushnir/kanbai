@@ -12,10 +12,6 @@ export const POST = handler(async (req: Request) => {
   const input = parse(signupSchema, await readJson(req));
   const email = input.email.trim().toLowerCase();
 
-  if (await db.user.findUnique({ where: { email } })) {
-    throw new HttpError(409, "An account with that email already exists. Try logging in.", "email_taken");
-  }
-
   if (input.inviteToken) {
     const invite = await findValidInvite(input.inviteToken);
     if (!invite) throw new HttpError(400, "This invite is invalid or has expired.", "bad_invite");
@@ -23,12 +19,17 @@ export const POST = handler(async (req: Request) => {
       throw new HttpError(400, "This invite was issued for a different email address.", "invite_email_mismatch");
     }
 
+    // Only after the invite checks out, so strangers can't ask which emails have accounts.
+    if (await db.user.findUnique({ where: { email } })) {
+      throw new HttpError(409, "An account with that email already exists. Try logging in.", "email_taken");
+    }
+
     // Only system-level account invites can register a new account; a workspace
     // invite is rejected inside redeemSystemInviteSignup (sign in to accept it).
     const user = await redeemSystemInviteSignup(invite, {
       email,
       name: input.name,
-      passwordHash: hashPassword(input.password),
+      passwordHash: await hashPassword(input.password),
     });
     await createSession(user.id);
     return created({ ok: true });
@@ -44,7 +45,7 @@ export const POST = handler(async (req: Request) => {
     data: {
       email,
       name: input.name,
-      passwordHash: hashPassword(input.password),
+      passwordHash: await hashPassword(input.password),
       systemRole: "admin", // first user owns the whole instance
       // A new account starts current — "What's new" is for releases they lived through.
       settings: JSON.stringify({ whatsNewSeen: LATEST_RELEASE_VERSION }),

@@ -88,7 +88,7 @@ is computed in (`KANBAI_TZ`, default `Asia/Jerusalem`).
 ## 2. `/today` — the day in one call
 
 ```
-GET /today[?scope=all|mine]       scope: tickets:read
+GET /today[?scope=all|mine]       scope: tickets:read (+ notes:read for the note lists)
 → {
   "date": "2026-10-13", "timezone": "Asia/Jerusalem",
   "overdue":  [Ticket], "today": [Ticket], "tomorrow": [Ticket],
@@ -99,6 +99,9 @@ GET /today[?scope=all|mine]       scope: tickets:read
   "plan": { "today": [{ "id", "part" }], "tomorrow": [{ "id", "part" }] }
 }
 ```
+
+Without `notes:read` the call still works, but `inbox`, `notesToday` and
+`doneToday.notes` come back empty.
 
 Tickets here (and in `GET /tickets`) are the normal ticket object **plus**
 `board: {id,name,slug,color,doneColumnId}` and `column: {id,name,isDone,stage}`
@@ -179,7 +182,8 @@ or your workspace's owner if you have none). Boards someone shared with that
 person from another workspace are in `GET /boards` too, with `shared: true`
 and their `workspace`. Create, update, move and complete tickets there exactly
 as on your own boards; the board itself (name, columns, archive) stays with
-its workspace (`403 shared_board`).
+its workspace (`403 shared_board`). Where that person can only view a board,
+you can read it and comment, and any other write is `403 view_only`.
 
 **Assigning someone.** Every board lists its `people`: `[{ id, name }]`, the
 people a ticket on it can be assigned to. To "add X for <name>" or "tag
@@ -228,7 +232,9 @@ POST   /tickets/{id}/subtasks/reorder          { orderedIds } → { subtask:null
 ```
 
 **Update** — `PATCH /tickets/{id}` takes any subset of the create fields plus
-`subState`, `position`, `assigneeType` (`null` unassigns), `assigneeUserIds`.
+`subState`, `position`, `assigneeUserIds`. `assigneeUserId: null` (or
+`assigneeType: null`) unassigns. If anything in the request is invalid, nothing
+is changed.
 `column` / `stage` / `columnId` on a PATCH move the ticket (end of the target).
 `labelNames` **replaces** the whole label set. `dueDate: null` clears it.
 
@@ -303,8 +309,9 @@ GET  /trash                                   { notes:[…], tickets:[…], rete
 POST /trash  { action:"restore", type:"note"|"ticket", id }
 ```
 
-Soft-deleted notes/tickets sit here for 30 days. Agents can restore; permanent
-purge is human-only.
+Soft-deleted notes/tickets sit here for 30 days: the owner's own notes, and
+tickets from the boards you can see. Agents can restore; only a person can
+delete for good.
 
 ## 8. Conventions
 
@@ -324,10 +331,15 @@ purge is human-only.
   the message lists the board's columns.
 - **Timezone:** every "today" (agenda, `due=` filters, date-only due dates,
   note days) uses `KANBAI_TZ` (default `Asia/Jerusalem`) — never the server's.
-- **Access:** an agent with an owner sees only that user's boards and notes; a
-  workspace-wide agent sees everything. Out-of-scope ids are `404`.
+- **Access:** you reach what the person you act for reaches (`actsFor` in
+  `GET /me`). With an owner that is their boards and only their notes. Without
+  one it is what the workspace's owner sees, plus the members' notes.
+  Out-of-scope ids are `404`. If your owner's account is disabled or leaves the
+  workspace, every call answers `403 owner_inactive` until someone gives you a
+  new owner.
 - **Members:** `GET/POST /members`, `PATCH/DELETE /members/{userId}` (role and
-  per-board access; the workspace owner can't be changed or removed).
+  per-board access; the workspace owner can't be changed or removed). Adding
+  someone who is already a member never lowers their role.
 
 ## 9. Daily agent playbook
 
@@ -464,7 +476,7 @@ change or stop it any time by telling you ("brief at 8", "drop the calendar",
 ### Build it
 
 1. `GET /today` — `overdue`, `today` (tickets), `notesToday` (simple tasks due
-   today or earlier), `done` (finished today).
+   today or earlier), `doneToday` (finished today).
 2. If they want the calendar, read today's events from whichever source you
    have — your own calendar access, or `GET /calendar` (today) →
    `events: [{ title, allDay, start, end, location, calendar }]`, times

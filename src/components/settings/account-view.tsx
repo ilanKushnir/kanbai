@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { ShieldCheck, LogOut, Check } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -115,7 +114,7 @@ export function AccountView({ isManager, user }: Props) {
             <Avatar name={name || user.name} src={avatarUrl || null} color={avatarColor} size={56} />
             <div className="text-sm text-fg-muted">
               <div className="font-medium text-fg">{user.workspaceName}</div>
-              <div className="capitalize">{user.role} · member since {format(new Date(user.createdAt), "MMM yyyy")}</div>
+              <div className="capitalize">{user.role} · member since {new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</div>
             </div>
             {user.isSystemAdmin && (
               <Badge tone="iris" className="ml-auto">

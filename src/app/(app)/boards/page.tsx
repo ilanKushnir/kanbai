@@ -32,7 +32,7 @@ export default async function BoardsPage({
       where: boardWhereForContext(ctx),
       orderBy: { position: "asc" },
       include: {
-        columns: { select: { isDone: true, _count: { select: { tickets: true } } } },
+        columns: { select: { isDone: true, _count: { select: { tickets: { where: { deletedAt: null } } } } } },
         access: {
           select: { level: true, user: { select: { id: true, name: true, avatarUrl: true, avatarColor: true } } },
         },

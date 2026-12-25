@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { descriptionToPlainText } from "@/lib/description";
 import { boardWhereForContext } from "@/lib/authz";
 import { parseSubStates } from "@/lib/substates";
+import { ymdInTz } from "@/lib/tz";
 import { htmlToPlainText } from "@/lib/utils";
 import { textDirection } from "@/lib/text-direction";
 import type { Context } from "@/lib/auth";
@@ -105,7 +106,7 @@ export async function gatherExportData(ctx: Context): Promise<ExportData> {
             description: htmlToPlainText(descriptionToPlainText(t.description)),
             priority: t.priority,
             subState: t.subState,
-            dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
+            dueDate: t.dueDate ? ymdInTz(t.dueDate) : null,
             done: c.isDone,
             labels: t.labels.map((l) => l.label.name),
             createdAt: t.createdAt.toISOString(),

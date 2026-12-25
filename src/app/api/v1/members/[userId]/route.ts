@@ -4,6 +4,7 @@ import { agentHasManagerAuthority } from "@/lib/access";
 import { parse, readJson } from "@/lib/parse";
 import { updateMemberV1Schema } from "@/lib/validation";
 import { logActivity } from "@/lib/activity";
+import { removeMember } from "@/lib/services/workspaces";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -76,10 +77,7 @@ export const DELETE = handler(async (req: Request, { params }: Ctx) => {
   const member = await loadMember(agent.workspaceId, userId);
   if (member.role === "owner") throw new HttpError(403, "The workspace owner can't be removed.");
 
-  await db.boardAccess.deleteMany({ where: { userId, board: { workspaceId: agent.workspaceId } } });
-  await db.workspaceMember.delete({
-    where: { workspaceId_userId: { workspaceId: agent.workspaceId, userId } },
-  });
+  await removeMember(agent.workspaceId, userId);
   await logActivity({
     actor: { type: "agent", id: agent.id, name: agent.name },
     action: "member.removed",

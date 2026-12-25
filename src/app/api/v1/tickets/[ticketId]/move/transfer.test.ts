@@ -111,5 +111,8 @@ test("target column by stage; foreign board is 404; boardId-only body validates"
   assert.equal(ticket.boardId, fromId);
   assert.equal(ticket.isDone, true);
   assert.ok(ticket.completedAt);
+  // Arriving in a done column finishes it like any other move there does.
+  assert.ok(ticket.subtasks.every((s: { completed: boolean }) => s.completed));
+  assert.equal(await db.activityLog.count({ where: { action: "ticket.done", ticketId } }), 1);
   assert.equal((await MOVE(req(`/${ticketId}/move`, { boardId: otherWsBoardId }), ctx(ticketId))).status, 404);
 });

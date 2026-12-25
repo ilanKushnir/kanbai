@@ -5,6 +5,7 @@ import { db } from "./db";
 import { sha256, randomToken } from "./password";
 import { HttpError } from "./api";
 import { acceptPendingInvitesFor } from "./services/invites";
+import { createWorkspaceForUser } from "./services/workspaces";
 import type { User, Workspace } from "@/generated/prisma";
 
 const SESSION_COOKIE = "kanbai_session";
@@ -46,17 +47,23 @@ export const getSessionUser = cache(async (): Promise<User | null> => {
   return session.user;
 });
 
-async function buildContext(user: User): Promise<Context> {
+const buildContext = cache(async (user: User): Promise<Context> => {
   // A workspace invite addressed to this account counts as accepted the
   // moment they're signed in — sharing shouldn't hinge on opening a link.
   await acceptPendingInvitesFor(user);
 
-  const memberships = await db.workspaceMember.findMany({
-    where: { userId: user.id },
-    include: { workspace: true },
-    orderBy: { workspace: { createdAt: "asc" } },
-  });
-  if (memberships.length === 0) throw new HttpError(403, "You don't belong to any workspace.");
+  const listMemberships = () =>
+    db.workspaceMember.findMany({
+      where: { userId: user.id },
+      include: { workspace: true },
+      orderBy: { workspace: { createdAt: "asc" } },
+    });
+  let memberships = await listMemberships();
+  if (memberships.length === 0) {
+    // Removed from their last one, or it was deleted: start afresh instead of locking them out.
+    await createWorkspaceForUser(user.id, `${user.name}'s Workspace`);
+    memberships = await listMemberships();
+  }
 
   const jar = await cookies();
   const wsId = jar.get(WS_COOKIE)?.value;
@@ -71,7 +78,7 @@ async function buildContext(user: User): Promise<Context> {
     isSystemAdmin: user.systemRole === "admin",
     memberships: memberships.map((m) => ({ workspace: m.workspace, role: m.role as WorkspaceRole })),
   };
-}
+});
 
 /**
  * Where to land without a remembered choice: the user's own workspace if it
@@ -126,6 +133,7 @@ export async function requireSystemAdmin(): Promise<User> {
 export async function createSession(userId: string) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
+  await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }); // tidy up; no cron needed
   await db.session.create({ data: { tokenHash: sha256(token), userId, expiresAt } });
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, cookieOpts(expiresAt));

@@ -1,3 +1,5 @@
+import dns from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
 import ICAL from "ical.js";
 import { HttpError } from "@/lib/api";
 import { parseUserSettings, type CalendarFeed } from "@/lib/user-settings";
@@ -29,19 +31,24 @@ export const FEED_COLORS = ["blue", "emerald", "amber", "rose", "violet", "aqua"
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 5 * 1024 * 1024;
 const CACHE_TTL_MS = 5 * 60_000;
+/** Per series: occurrences shown in one range, and how far to walk to get there. */
 const MAX_OCCURRENCES = 1500;
+const MAX_STEPS = 50_000;
 
-/** A private/loopback address literal — the server must not be pointed at its own network. */
+const privateNets = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) {
+  privateNets.addSubnet(net, bits, "ipv4"); // also matches ::ffff:10.0.0.1
+}
+for (const [net, bits] of [["::", 127], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) {
+  privateNets.addSubnet(net, bits, "ipv6");
+}
+
+/** A private or loopback address or name: the server must not be pointed at its own network. */
 function isPrivateHost(host: string): boolean {
   const h = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
-  const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  if (h.includes(":")) return h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80") || h === "::";
-  return false;
+  const family = isIP(h);
+  if (family) return privateNets.check(h, family === 4 ? "ipv4" : "ipv6");
+  return h === "localhost" || /\.(localhost|local|internal)$/.test(h);
 }
 
 /** webcal:// → https://; only public https URLs are accepted. */
@@ -68,25 +75,56 @@ export function feedHost(url: string): string {
 
 const cache = new Map<string, { at: number; text: string }>();
 
-async function fetchFeedText(url: string): Promise<string> {
-  const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.text;
+const unreachable = () => new HttpError(502, "Couldn't reach the calendar.", "feed_unreachable");
+
+/**
+ * GET the feed, checking where every hop really points: neither a DNS name nor
+ * a redirect may lead into the server's own network.
+ * shortcut: the name is looked up again by fetch, so a DNS server that changes
+ * its answer in between gets through; pin the address if strangers can sign up.
+ */
+async function fetchPublic(url: string, hops = 5): Promise<Response> {
+  const host = new URL(normalizeFeedUrl(url)).hostname.replace(/^\[|\]$/g, "");
+  const addresses = await dns.lookup(host, { all: true }).catch(() => []);
+  if (!addresses.length) throw unreachable();
+  if (addresses.some((a) => isPrivateHost(a.address))) throw new HttpError(422, "That address isn't reachable from KanbAi.", "invalid_feed_url");
   const res = await fetch(url, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { Accept: "text/calendar, */*", "User-Agent": "KanbAi calendar sync" },
-    redirect: "follow",
+    redirect: "manual",
   }).catch(() => {
-    throw new HttpError(502, "Couldn't reach the calendar.", "feed_unreachable");
+    throw unreachable();
   });
+  const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+  if (!next) return res;
+  if (!hops) throw unreachable();
+  return fetchPublic(new URL(next, url).toString(), hops - 1);
+}
+
+/** The body, giving up as soon as it passes the limit. */
+async function readCapped(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Node streams are async-iterable; the DOM types don't say so.
+  for await (const chunk of (res.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > MAX_BYTES) throw new HttpError(422, "That calendar is too large.", "feed_too_large");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function fetchFeedText(url: string): Promise<string> {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.text;
+  const res = await fetchPublic(url);
   if (res.status === 404 || res.status === 401 || res.status === 403) {
-    throw new HttpError(422, "The calendar link was refused — it may have been reset. Copy a fresh one.", "feed_refused");
+    throw new HttpError(422, "The calendar refused this link. It may have been reset, so copy a fresh one.", "feed_refused");
   }
   if (!res.ok) throw new HttpError(502, `The calendar answered ${res.status}.`, "feed_unreachable");
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > MAX_BYTES) throw new HttpError(422, "That calendar is too large.", "feed_too_large");
-  const text = await res.text();
-  if (text.length > MAX_BYTES) throw new HttpError(422, "That calendar is too large.", "feed_too_large");
+  const text = await readCapped(res);
   if (!/BEGIN:VCALENDAR/i.test(text)) throw new HttpError(422, "That link isn't an iCal calendar.", "feed_not_ical");
+  for (const [key, entry] of cache) if (Date.now() - entry.at >= CACHE_TTL_MS) cache.delete(key);
   cache.set(url, { at: Date.now(), text });
   return text;
 }
@@ -178,10 +216,12 @@ export function expandEvents(comp: ICAL.Component, feedId: string, from: string,
       continue;
     }
     const it = ev.iterator();
-    for (let next = it.next(), n = 0; next && n < MAX_OCCURRENCES; next = it.next(), n++) {
+    let shown = 0;
+    for (let next = it.next(), n = 0; next && n < MAX_STEPS && shown < MAX_OCCURRENCES; next = it.next(), n++) {
       if (next.toJSDate().getTime() >= endMs) break;
       const occ = ev.getOccurrenceDetails(next);
       if (cancelled(occ.item.component) || !overlaps(occ.startDate, occ.endDate)) continue;
+      shown++;
       out.push(toEvent(feedId, ev.uid, occ.item.summary, occ.item.location, occ.startDate, occ.endDate));
     }
   }

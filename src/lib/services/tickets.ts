@@ -11,15 +11,16 @@ import { notifyAssigned, withdrawAssigned } from "./notifications";
 
 export type Actor = { type: "user" | "agent" | "system"; id?: string | null; name: string };
 
-/** True for a Prisma unique-constraint violation on the (boardId, number) index. */
-function isUniqueNumberError(e: unknown): boolean {
+/** True for a Prisma unique-constraint violation on this field. */
+function isUniqueError(e: unknown, field: string): boolean {
   return (
     typeof e === "object" &&
     e !== null &&
     (e as { code?: string }).code === "P2002" &&
-    JSON.stringify((e as { meta?: unknown }).meta ?? "").includes("number")
+    JSON.stringify((e as { meta?: unknown }).meta ?? "").includes(field)
   );
 }
+const isUniqueNumberError = (e: unknown) => isUniqueError(e, "number");
 
 /**
  * Serialize a mutated ticket with its human assignee resolved to a real name.
@@ -41,7 +42,7 @@ async function serializeTicketWithAssignee(t: TicketWithRelations) {
 
 async function loadTicket(id: string) {
   const t = await db.ticket.findUnique({ include: ticketInclude, where: { id } });
-  if (!t) throw new HttpError(404, "Ticket not found");
+  if (!t || t.deletedAt) throw new HttpError(404, "Ticket not found");
   return t;
 }
 
@@ -169,9 +170,9 @@ async function assertUserAssignable(board: BoardCtx, userId: string) {
 
 /**
  * Normalize the raw assignee inputs into (type, userIds) so the legacy single
- * `assigneeUserId` and the multi `assigneeUserIds` behave identically: a
- * non-empty list implies "user" when no type was sent, and each shape maps to
- * one ordered, de-duplicated list (first entry = primary assignee).
+ * `assigneeUserId` and the multi `assigneeUserIds` behave identically: the id
+ * sent implies the type when none was, and each shape maps to one ordered,
+ * de-duplicated list (first entry = primary assignee).
  */
 function normalizeAssigneeInput(input: {
   assigneeType?: "user" | "agent" | null;
@@ -188,13 +189,21 @@ function normalizeAssigneeInput(input: {
   const type =
     input.assigneeType !== undefined
       ? input.assigneeType
-      : input.assigneeUserIds !== undefined
-        ? userIds.length
-          ? ("user" as const)
-          : null
-        : undefined;
+      : userIds.length
+        ? ("user" as const)
+        : input.assigneeAgentId
+          ? ("agent" as const)
+          : hasAssigneeInput(input)
+            ? null
+            : undefined;
   return { type, userIds };
 }
+
+type AssigneeInput = Parameters<typeof normalizeAssigneeInput>[0];
+
+/** Any one of the assignee fields is enough to change who a ticket is for. */
+const hasAssigneeInput = (input: AssigneeInput) =>
+  [input.assigneeType, input.assigneeUserId, input.assigneeUserIds, input.assigneeAgentId].some((v) => v !== undefined);
 
 async function resolveAssignee(
   board: BoardCtx,
@@ -276,6 +285,8 @@ export async function createTicket(
     labelNames?: string[];
     /** Checklist to start with — titles, or { title, completed }. */
     subtasks?: (string | { title: string; completed?: boolean })[];
+    /** The task this ticket was made from (unique). */
+    sourceNoteId?: string;
     number?: number; // explicit number (migration); otherwise auto-assigned
     createdAt?: string | null; // preserve original creation time on migration
   },
@@ -320,13 +331,7 @@ export async function createTicket(
   // all, the ticket lands on the creator's own plate. An explicit
   // `assigneeType: null` still means "unassigned", and agent/system actors
   // keep explicit-only assignment (v1 agents must never inherit a human).
-  const defaultToActor =
-    actor.type === "user" &&
-    actor.id != null &&
-    input.assigneeType === undefined &&
-    input.assigneeUserId === undefined &&
-    input.assigneeUserIds === undefined &&
-    input.assigneeAgentId === undefined;
+  const defaultToActor = actor.type === "user" && actor.id != null && !hasAssigneeInput(input);
   const normalized = normalizeAssigneeInput(input);
   const assignee = defaultToActor
     ? await resolveAssignee(board, "user", [actor.id!], null, actor)
@@ -349,6 +354,7 @@ export async function createTicket(
     subState: columnSubStates[0] ?? null,
     dueDate: input.dueDate ? new Date(input.dueDate) : null,
     ...(input.createdAt ? { createdAt: new Date(input.createdAt) } : {}),
+    ...(input.sourceNoteId ? { sourceNoteId: input.sourceNoteId } : {}),
     position: (last?.position ?? -1) + 1,
     // Landing straight in a done column counts as completed (migrations).
     completedAt: columnIsDone ? new Date() : null,
@@ -394,6 +400,7 @@ export async function createTicket(
         return await db.ticket.create({ include: ticketInclude, data: { ...baseData, number } });
       } catch (e) {
         if (isUniqueNumberError(e)) continue; // raced another create; recompute
+        if (isUniqueError(e, "sourceNoteId")) throw new HttpError(409, "Note already sorted into a ticket");
         throw e;
       }
     }
@@ -462,6 +469,13 @@ export async function updateTicket(
     void _c;
     void _cn;
     void _st;
+    // Refuse a bad assignee or label before anything moves, so a 422 changes nothing.
+    const board = await boardCtx(existing.boardId);
+    if (hasAssigneeInput(rest)) {
+      const { type, userIds } = normalizeAssigneeInput(rest);
+      await resolveAssignee(board, type, userIds, rest.assigneeAgentId, actor);
+    }
+    if (rest.labelIds) await boardLabelIds(rest.labelIds, board);
     const moved = await moveTicket(ticketId, columnId, Number.MAX_SAFE_INTEGER, actor, subState, { completeSubtasks });
     if (Object.keys(rest).length === 0) return moved;
     return updateTicket(ticketId, rest, actor);
@@ -469,14 +483,6 @@ export async function updateTicket(
 
   const board = await boardCtx(existing.boardId);
   await onMutation(actor, board.workspaceId);
-
-  // A multi-assign write (assigneeUserIds) implies an assignee change even
-  // when no assigneeType was sent alongside it.
-  const assigneeInputPresent = input.assigneeType !== undefined || input.assigneeUserIds !== undefined;
-  const assigneeChanged =
-    input.assigneeType !== undefined &&
-    (input.assigneeType !== existing.assigneeType ||
-      input.assigneeAgentId !== existing.assigneeAgentId);
 
   const data: Record<string, unknown> = {};
   if (input.title !== undefined) data.title = input.title;
@@ -500,7 +506,7 @@ export async function updateTicket(
       : null;
   }
   let assigneeDiff: { added: string[]; removed: string[] } | null = null;
-  if (assigneeInputPresent) {
+  if (hasAssigneeInput(input)) {
     const normalized = normalizeAssigneeInput(input);
     const a = await resolveAssignee(board, normalized.type, normalized.userIds, input.assigneeAgentId, actor);
     data.assigneeType = a.assigneeType;
@@ -530,10 +536,7 @@ export async function updateTicket(
         ...(await ensureLabelsByName(board.id, input.labelNames)),
       ]),
     ];
-    await db.ticketLabel.deleteMany({ where: { ticketId } });
-    if (labelIds.length) {
-      await db.ticketLabel.createMany({ data: labelIds.map((labelId) => ({ ticketId, labelId })) });
-    }
+    data.labels = { deleteMany: {}, create: labelIds.map((labelId) => ({ labelId })) };
   }
 
   const updated = await db.ticket.update({ where: { id: ticketId }, data, include: ticketInclude });
@@ -548,7 +551,6 @@ export async function updateTicket(
     meta: {
       title: updated.title,
       fields,
-      ...(assigneeChanged ? { assigneeChanged: true } : {}),
       // Who was newly put on it, so the feed can say "assigned you".
       ...(assigneeDiff?.added.length ? { addedAssigneeIds: assigneeDiff.added } : {}),
     },
@@ -579,6 +581,18 @@ export async function reconcileColumnSubStates(columnId: string) {
   if (fixes.length) {
     await db.$transaction(fixes.map((t) => db.ticket.update({ where: { id: t.id }, data: { subState: resolve(t.subState) } })));
   }
+}
+
+/** Renumber a column 0..n after a ticket left it, touching only the rows that change. */
+async function closeGaps(columnId: string) {
+  const rows = await db.ticket.findMany({
+    where: { columnId, deletedAt: null },
+    orderBy: { position: "asc" },
+    select: { id: true, position: true },
+  });
+  await db.$transaction(
+    rows.flatMap((t, idx) => (t.position === idx ? [] : [db.ticket.update({ where: { id: t.id }, data: { position: idx } })])),
+  );
 }
 
 /**
@@ -666,17 +680,7 @@ export async function moveTicket(
 
   // Reindex the source column if the ticket actually changed columns.
   if (fromColumnId !== toColumnId) {
-    const sourceRows = await db.ticket.findMany({
-      where: { columnId: fromColumnId, deletedAt: null },
-      orderBy: { position: "asc" },
-      select: { id: true, position: true },
-    });
-    await db.$transaction(
-      sourceRows
-        .map((t, idx) => ({ t, idx }))
-        .filter(({ t, idx }) => t.position !== idx)
-        .map(({ t, idx }) => db.ticket.update({ where: { id: t.id }, data: { position: idx } })),
-    );
+    await closeGaps(fromColumnId);
   }
 
   // Done with everything: tick the checklist too, when asked.
@@ -715,15 +719,20 @@ export async function moveTicket(
  * without access to the target board are dropped. Target column: the given
  * ref, else the column with the same stage as today's, else the first column.
  */
-export async function transferTicket(ticketId: string, toBoardId: string, ref: ColumnRef | null | undefined, actor: Actor) {
+export async function transferTicket(
+  ticketId: string,
+  toBoardId: string,
+  ref: ColumnRef | null | undefined,
+  actor: Actor,
+  opts: { completeSubtasks?: boolean } = {},
+) {
   const ticket = await loadTicket(ticketId);
-  if (ticket.deletedAt) throw new HttpError(404, "Ticket not found");
   const from = await boardCtx(ticket.boardId);
   const to = await boardCtx(toBoardId);
   if (to.workspaceId !== from.workspaceId) throw new HttpError(404, "Board not found");
   if (to.id === from.id) {
     const columnId = (await resolveColumnRef(from.id, ref)) ?? ticket.columnId;
-    return moveTicket(ticketId, columnId, undefined, actor);
+    return moveTicket(ticketId, columnId, undefined, actor, undefined, opts);
   }
   await onMutation(actor, from.workspaceId);
 
@@ -782,18 +791,12 @@ export async function transferTicket(ticketId: string, toBoardId: string, ref: C
     }
   }
 
+  if (target.isDone && opts.completeSubtasks) {
+    await db.subtask.updateMany({ where: { ticketId, completed: false }, data: { completed: true } });
+  }
+
   // Close the gap the ticket left in its old column.
-  const sourceRows = await db.ticket.findMany({
-    where: { columnId: ticket.columnId, deletedAt: null },
-    orderBy: { position: "asc" },
-    select: { id: true, position: true },
-  });
-  await db.$transaction(
-    sourceRows
-      .map((t, idx) => ({ t, idx }))
-      .filter(({ t, idx }) => t.position !== idx)
-      .map(({ t, idx }) => db.ticket.update({ where: { id: t.id }, data: { position: idx } })),
-  );
+  await closeGaps(ticket.columnId);
 
   const updated = await loadTicket(ticketId);
   await logActivity({
@@ -810,6 +813,9 @@ export async function transferTicket(ticketId: string, toBoardId: string, ref: C
       toColumn: target.name,
     },
   });
+  if (target.isDone && !sourceColumn?.isDone) {
+    await logActivity({ actor, action: "ticket.done", boardId: to.id, ticketId, meta: { title: ticket.title } });
+  }
   return serializeTicketWithAssignee(updated);
 }
 
@@ -824,28 +830,6 @@ export async function moveTicketToDone(ticketId: string, actor: Actor, opts: { c
   const doneColumnId = await boardDoneColumnId(ticket.boardId);
   if (!doneColumnId) throw new HttpError(422, "No done column is configured for this board.");
   return moveTicket(ticketId, doneColumnId, Number.MAX_SAFE_INTEGER, actor, null, opts);
-}
-
-/** Complete a ticket: move it to its board's done column (= moveTicketToDone). */
-export const completeTicket = moveTicketToDone;
-
-/**
- * Reopen a completed ticket by moving it back into `columnId` (end of that
- * column). When `columnId` is omitted, the first non-done column is used.
- */
-export async function uncompleteTicket(ticketId: string, columnId: string | null | undefined, actor: Actor) {
-  const ticket = await loadTicket(ticketId);
-  let target = columnId ?? null;
-  if (!target) {
-    const first = await db.column.findFirst({
-      where: { boardId: ticket.boardId, isDone: false },
-      orderBy: { position: "asc" },
-      select: { id: true },
-    });
-    if (!first) throw new HttpError(422, "This board has no open column to reopen into.");
-    target = first.id;
-  }
-  return moveTicket(ticketId, target, Number.MAX_SAFE_INTEGER, actor, null);
 }
 
 export async function addComment(ticketId: string, body: string, actor: Actor) {

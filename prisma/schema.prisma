@@ -124,6 +124,7 @@ model Invite {
   invitedBy User       @relation("InviteSender", fields: [invitedById], references: [id])
 
   @@index([workspaceId])
+  @@index([email, status])
 }
 
 model WorkspaceMember {
@@ -135,6 +136,7 @@ model WorkspaceMember {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId])
+  @@index([userId])
 }
 
 model Board {
@@ -174,6 +176,8 @@ model Column {
 
   board   Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
   tickets Ticket[]
+
+  @@index([boardId])
 }
 
 model Ticket {
@@ -218,6 +222,7 @@ model Ticket {
   @@index([boardId])
   @@index([columnId])
   @@index([deletedAt])
+  @@index([assigneeAgentId])
 }
 
 /// Human assignees on a ticket (multi-assign). Holds ALL user assignees in
@@ -242,6 +247,8 @@ model Label {
   color   String        @default("slate")
   board   Board         @relation(fields: [boardId], references: [id], onDelete: Cascade)
   tickets TicketLabel[]
+
+  @@index([boardId])
 }
 
 model TicketLabel {
@@ -251,6 +258,7 @@ model TicketLabel {
   label    Label  @relation(fields: [labelId], references: [id], onDelete: Cascade)
 
   @@id([ticketId, labelId])
+  @@index([labelId])
 }
 
 /// A checklist item inside a ticket. Ordered by `position` within its ticket.
@@ -280,6 +288,8 @@ model Comment {
   createdAt  DateTime @default(now())
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
 }
 
 /// A fast-capture "scrap" from the mobile notes surface.
@@ -359,6 +369,8 @@ model Attachment {
   createdAt  DateTime @default(now())
 
   note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId])
 }
 
 /// A connected AI agent (Hermes, Open Claw, Claude Code, Codex, custom).
@@ -411,4 +423,6 @@ model ActivityLog {
   board Board? @relation(fields: [boardId], references: [id], onDelete: Cascade)
 
   @@index([boardId, createdAt])
+  @@index([createdAt])
+  @@index([ticketId])
 }

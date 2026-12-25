@@ -36,8 +36,10 @@ export async function assertTicketAccess(ctx: Context, ticketId: string, write =
   await assertBoardAccess(ctx, ticket.boardId, write);
 }
 
+/** Same rule as its board; returns the board id. */
 export async function assertColumnAccess(ctx: Context, columnId: string, write = false) {
   const col = await db.column.findUnique({ where: { id: columnId }, select: { boardId: true } });
   if (!col) throw new HttpError(404, "Column not found");
   await assertBoardAccess(ctx, col.boardId, write);
+  return col.boardId;
 }

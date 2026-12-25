@@ -3,6 +3,7 @@ import { parse, readJson } from "@/lib/parse";
 import { loginSchema } from "@/lib/validation";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession } from "@/lib/auth";
+import { clientIp, countAttempt, forgetAttempt } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 
 // A throwaway hash so the no-such-user path still spends scrypt time — otherwise
@@ -12,14 +13,19 @@ const DUMMY_HASH = hashPassword("login-timing-equalizer");
 export const POST = handler(async (req: Request) => {
   const input = parse(loginSchema, await readJson(req));
   const email = input.email.trim().toLowerCase();
+  const ip = clientIp(req);
+  countAttempt(`login ${ip}`, 40);
+  countAttempt(`login ${ip} ${email}`, 10);
   const user = await db.user.findUnique({ where: { email } });
 
   // Same response — and same work — whether the email exists or not.
-  const passwordOk = verifyPassword(input.password, user?.passwordHash ?? DUMMY_HASH);
+  const passwordOk = await verifyPassword(input.password, user?.passwordHash ?? (await DUMMY_HASH));
   if (!user || user.status !== "active" || !passwordOk) {
     throw new HttpError(401, "Incorrect email or password.", "bad_credentials");
   }
 
+  forgetAttempt(`login ${ip}`);
+  forgetAttempt(`login ${ip} ${email}`);
   await createSession(user.id);
   return ok({ ok: true });
 });

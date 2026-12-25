@@ -35,7 +35,7 @@ async function main() {
     data: {
       email: DEMO_EMAIL,
       name: "You",
-      passwordHash: hashPassword(DEMO_PASSWORD),
+      passwordHash: await hashPassword(DEMO_PASSWORD),
       systemRole: "admin", // first user is the instance super-admin
     },
   });

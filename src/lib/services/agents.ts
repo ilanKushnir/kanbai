@@ -177,5 +177,8 @@ export async function updateAgent(
 }
 
 export async function deleteAgent(agentId: string) {
-  await db.agent.delete({ where: { id: agentId } });
+  await db.$transaction([
+    db.ticket.updateMany({ where: { assigneeAgentId: agentId }, data: { assigneeType: null, assigneeAgentId: null } }),
+    db.agent.delete({ where: { id: agentId } }),
+  ]);
 }

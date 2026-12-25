@@ -25,7 +25,9 @@ export const POST = handler(
     const ticket = await db.ticket.findUniqueOrThrow({ where: { id: ticketId }, select: { boardId: true } });
     if (input.boardId && input.boardId !== ticket.boardId) {
       await assertAgentBoardAccess(agent, input.boardId, true);
-      const moved = await transferTicket(ticketId, input.boardId, input, { type: "agent", id: agent.id, name: agent.name });
+      const moved = await transferTicket(ticketId, input.boardId, input, { type: "agent", id: agent.id, name: agent.name }, {
+        completeSubtasks: input.completeSubtasks ?? true,
+      });
       return ok({ ticket: moved });
     }
     const columnId = (await resolveColumnRef(ticket.boardId, input))!;

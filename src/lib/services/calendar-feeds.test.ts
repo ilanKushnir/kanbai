@@ -1,5 +1,6 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import dns from "node:dns/promises";
 import ICAL from "ical.js";
 import { expandEvents, normalizeFeedUrl, feedHost } from "./calendar-feeds";
 
@@ -95,6 +96,40 @@ test("feed URLs: webcal becomes https, private and plain-http addresses are refu
   assert.equal(feedHost("https://calendar.google.com/calendar/ical/x/private-y/basic.ics"), "calendar.google.com");
 });
 
+const PUBLIC = [{ address: "93.184.216.34", family: 4 }];
+
+test("a feed can't lead the server into its own network, by name or by redirect", async () => {
+  const { probeFeed, clearFeedCache } = await import("./calendar-feeds");
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  try {
+    clearFeedCache();
+    mock.method(dns, "lookup", async (host: string) => (host === "inside.example.com" ? [{ address: "::ffff:192.168.1.5", family: 6 }] : PUBLIC));
+    globalThis.fetch = (async (url: string) => {
+      asked.push(url);
+      if (url.endsWith("/ok")) return new Response(null, { status: 302, headers: { location: "/final" } });
+      if (url.endsWith("/final")) return new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR", { status: 200 });
+      return new Response(null, { status: 302, headers: { location: url.endsWith("/a") ? "http://169.254.169.254/meta" : "https://inside.example.com/" } });
+    }) as unknown as typeof fetch;
+    for (const url of ["https://inside.example.com/", "https://out.example.com/a", "https://out.example.com/b"]) {
+      await assert.rejects(() => probeFeed(url), /reachable|https/, url);
+    }
+    assert.deepEqual(asked, ["https://out.example.com/a", "https://out.example.com/b"]);
+    assert.equal((await probeFeed("https://out.example.com/ok")).events, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    mock.restoreAll();
+    clearFeedCache();
+  }
+});
+
+test("a daily event that started many years ago still shows", () => {
+  const comp = new ICAL.Component(
+    ICAL.parse(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:old", "SUMMARY:Pills", "DTSTART;VALUE=DATE:20150101", "RRULE:FREQ=DAILY", "END:VEVENT", "END:VCALENDAR"].join("\r\n")),
+  );
+  assert.ok(expandEvents(comp, "f", "2026-10-18", "2026-10-18").some((e) => e.startDay === "2026-10-18"));
+});
+
 test("agentCalendar: local times in the workspace zone, all-day first, only the asked days", async () => {
   const { agentCalendar, clearFeedCache } = await import("./calendar-feeds");
   const ics = [
@@ -128,6 +163,7 @@ test("agentCalendar: local times in the workspace zone, all-day first, only the 
     "END:VCALENDAR",
   ].join("\r\n");
   const realFetch = globalThis.fetch;
+  mock.method(dns, "lookup", async () => PUBLIC);
   globalThis.fetch = (async () => new Response(ics, { status: 200 })) as typeof fetch;
   try {
     clearFeedCache();
@@ -146,6 +182,7 @@ test("agentCalendar: local times in the workspace zone, all-day first, only the 
     assert.deepEqual(await agentCalendar(null, "2026-10-18", "2026-10-18", "Asia/Jerusalem"), { connected: false, events: [], errors: [] });
   } finally {
     globalThis.fetch = realFetch;
+    mock.restoreAll();
     clearFeedCache();
   }
 });

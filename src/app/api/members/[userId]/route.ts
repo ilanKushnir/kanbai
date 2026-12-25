@@ -2,6 +2,7 @@ import { handler, ok, HttpError } from "@/lib/api";
 import { getCurrentContext, assertManager } from "@/lib/auth";
 import { parse, readJson } from "@/lib/parse";
 import { updateMemberSchema } from "@/lib/validation";
+import { removeMember } from "@/lib/services/workspaces";
 import { db } from "@/lib/db";
 
 async function loadMember(workspaceId: string, userId: string) {
@@ -54,10 +55,7 @@ export const DELETE = handler(
     if (member.role === "owner") throw new HttpError(403, "The workspace owner can't be removed.");
     if (userId === ctx.user.id) throw new HttpError(403, "You can't remove yourself.");
 
-    await db.boardAccess.deleteMany({ where: { userId, board: { workspaceId: ctx.workspace.id } } });
-    await db.workspaceMember.delete({
-      where: { workspaceId_userId: { workspaceId: ctx.workspace.id, userId } },
-    });
+    await removeMember(ctx.workspace.id, userId);
     return ok({ ok: true });
   },
 );

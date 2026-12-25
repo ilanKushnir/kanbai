@@ -28,9 +28,9 @@ export type SubtaskResult = {
 async function ticketCtx(ticketId: string) {
   const ticket = await db.ticket.findUnique({
     where: { id: ticketId },
-    select: { id: true, title: true, boardId: true, board: { select: { workspaceId: true } } },
+    select: { id: true, title: true, boardId: true, deletedAt: true, board: { select: { workspaceId: true } } },
   });
-  if (!ticket) throw new HttpError(404, "Ticket not found");
+  if (!ticket || ticket.deletedAt) throw new HttpError(404, "Ticket not found");
   return { id: ticket.id, title: ticket.title, boardId: ticket.boardId, workspaceId: ticket.board.workspaceId };
 }
 

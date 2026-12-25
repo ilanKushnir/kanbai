@@ -12,6 +12,7 @@ import { getDayPlans } from "@/lib/services/day-plans";
 import { listActivity, TASK_ACTIONS } from "@/lib/services/activity-feed";
 import { parseUserSettings } from "@/lib/user-settings";
 import { addDays, startOfDay, ymd } from "@/lib/notes-schedule";
+import { timeAgo } from "@/lib/utils";
 import { greetingFor, summaryLine, buildToday } from "@/lib/today-model";
 import { TodayHero } from "@/components/today/today-hero";
 import { TodayView, type TodayBoard } from "@/components/today/today-view";
@@ -119,7 +120,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <div className="truncate text-xs text-fg-subtle">
               {agent
                 ? agent.lastSeenAt
-                  ? `Last seen ${timeAgoLabel(agent.lastSeenAt)}`
+                  ? `Last seen ${timeAgo(agent.lastSeenAt)}`
                   : "Connected · not seen yet"
                 : "Not connected yet"}
             </div>
@@ -166,12 +167,4 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       )}
     </>
   );
-}
-
-function timeAgoLabel(d: Date): string {
-  const s = Math.max(0, (Date.now() - d.getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
 }

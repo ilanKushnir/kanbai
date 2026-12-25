@@ -57,7 +57,7 @@ before(async () => {
   boardId = board.id;
   todoColId = board.columns[0].id;
   doneColId = board.columns[1].id;
-  await db.agent.create({ data: { workspaceId: ws.id, name: "Astra", apiKeyHash: hashApiKey(KEY), scopes: "tickets:read" } });
+  await db.agent.create({ data: { workspaceId: ws.id, name: "Astra", apiKeyHash: hashApiKey(KEY), scopes: "tickets:read,notes:read" } });
 
   // "now" = 2026-10-13T21:30:00Z → 00:30 on Oct 14 in Jerusalem (UTC+3).
   await ticket("Overdue", todoColId, { dueDate: new Date("2026-10-13T08:00:00Z") }); // Oct 13 Jerusalem
@@ -140,6 +140,12 @@ test("GET /today answers for the workspace owner with the documented shape", asy
   assert.equal(typeof body.timezone, "string");
   assert.deepEqual(Object.keys(body.doneToday).sort(), ["notes", "tickets"]);
   assert.deepEqual(bodies(body.inbox), ["Unsorted idea"]);
+  // Tasks are notes: a key that can't read notes gets the tickets only.
+  await db.agent.updateMany({ data: { scopes: "tickets:read" } });
+  const ticketsOnly = await (await GET(new Request("http://test.local/api/v1/today", { headers: { authorization: `Bearer ${KEY}` } }))).json();
+  await db.agent.updateMany({ data: { scopes: "tickets:read,notes:read" } });
+  assert.deepEqual([ticketsOnly.inbox, ticketsOnly.notesToday, ticketsOnly.doneToday.notes], [[], [], []]);
+  assert.equal(ticketsOnly.today.length, body.today.length);
   const noKey = await GET(new Request("http://test.local/api/v1/today"));
   assert.equal(noKey.status, 401);
 });

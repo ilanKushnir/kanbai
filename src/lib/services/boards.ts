@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import type { Column } from "@/generated/prisma";
 import { HttpError } from "@/lib/api";
 import { logActivity } from "@/lib/activity";
 import { shortToken } from "@/lib/password";
@@ -10,11 +11,17 @@ import { reconcileColumnSubStates, type Actor } from "./tickets";
 
 async function uniqueBoardSlug(workspaceId: string, name: string) {
   const base = slugify(name);
-  const existing = await db.board.findMany({
-    where: { workspaceId, slug: { startsWith: base } },
-    select: { slug: true },
-  });
-  return existing.some((b) => b.slug === base) ? `${base}-${existing.length + 1}` : base;
+  const boards = await db.board.findMany({ where: { workspaceId, slug: { startsWith: base } }, select: { slug: true } });
+  const taken = new Set(boards.map((b) => b.slug));
+  let slug = base;
+  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
+  return slug;
+}
+
+/** After the last one: a count would collide once something in the middle was deleted. */
+async function nextBoardPosition(workspaceId: string) {
+  const { _max } = await db.board.aggregate({ where: { workspaceId }, _max: { position: true } });
+  return (_max.position ?? -1) + 1;
 }
 
 /**
@@ -59,30 +66,7 @@ export async function createBoard(
   input: { name: string; description?: string; color?: string },
   actor: Actor,
 ) {
-  await onMutation(actor, workspaceId);
-  let slug = slugify(input.name);
-  // ensure unique within workspace
-  const existing = await db.board.findMany({
-    where: { workspaceId, slug: { startsWith: slug } },
-    select: { slug: true },
-  });
-  if (existing.some((b) => b.slug === slug)) slug = `${slug}-${existing.length + 1}`;
-
-  const count = await db.board.count({ where: { workspaceId } });
-  const board = await db.board.create({
-    data: {
-      workspaceId,
-      name: input.name,
-      slug,
-      description: input.description,
-      color: input.color ?? "iris",
-      position: count,
-      columns: { create: DEFAULT_COLUMNS.map((c, i) => ({ ...c, position: i })) },
-    },
-  });
-
-  await logActivity({ actor, action: "board.created", boardId: board.id, meta: { name: board.name } });
-  return board;
+  return createBoardWithStructure(workspaceId, input, actor);
 }
 
 /**
@@ -184,7 +168,6 @@ export async function createBoardWithStructure(
 ) {
   await onMutation(actor, workspaceId);
   const slug = await uniqueBoardSlug(workspaceId, input.name);
-  const count = await db.board.count({ where: { workspaceId } });
   const cols = input.columns?.length ? input.columns : DEFAULT_COLUMNS;
   const board = await db.board.create({
     data: {
@@ -193,7 +176,7 @@ export async function createBoardWithStructure(
       slug,
       description: input.description,
       color: input.color ?? "iris",
-      position: count,
+      position: await nextBoardPosition(workspaceId),
       ...(input.createdAt ? { createdAt: new Date(input.createdAt) } : {}),
       // stage "done" and the isDone flag imply each other — keep them in lockstep.
       columns: {
@@ -215,6 +198,72 @@ export async function createBoardWithStructure(
   });
   await logActivity({ actor, action: "board.created", boardId: board.id, meta: { name: board.name } });
   return board;
+}
+
+export function serializeColumn(c: Column) {
+  return {
+    id: c.id,
+    name: c.name,
+    isDone: c.isDone,
+    stage: resolveColumnStage(c.stage, c.name, c.isDone),
+    wipLimit: c.wipLimit,
+    position: c.position,
+    subStates: parseSubStates(c.subStates),
+  };
+}
+
+// Columns: one implementation for the app and the agent API. Callers have
+// already checked access to the board (and that the column is on it).
+
+/** Add a column at the end of the board. */
+export async function createBoardColumn(
+  workspaceId: string,
+  boardId: string,
+  input: { name: string; isDone?: boolean; stage?: ColumnStage },
+  actor: Actor,
+) {
+  await onMutation(actor, workspaceId);
+  const { _max } = await db.column.aggregate({ where: { boardId }, _max: { position: true } });
+  const column = await db.column.create({
+    data: {
+      boardId,
+      name: input.name,
+      // stage "done" and the isDone flag imply each other — keep them in lockstep.
+      isDone: input.stage ? input.stage === "done" : input.isDone ?? false,
+      stage: input.stage ?? (input.isDone ? "done" : null),
+      position: (_max.position ?? -1) + 1,
+    },
+  });
+  await logActivity({ actor, action: "column.created", boardId, meta: { columnId: column.id, name: column.name } });
+  return serializeColumn(column);
+}
+
+export async function reorderBoardColumns(workspaceId: string, boardId: string, orderedIds: string[], actor: Actor) {
+  const cols = await db.column.findMany({ where: { boardId }, select: { id: true } });
+  const valid = new Set(cols.map((c) => c.id));
+  if (orderedIds.length !== cols.length || orderedIds.some((id) => !valid.has(id)) || new Set(orderedIds).size !== orderedIds.length) {
+    throw new HttpError(422, "orderedIds must contain every column of this board exactly once.");
+  }
+  await onMutation(actor, workspaceId);
+  await db.$transaction(orderedIds.map((id, i) => db.column.update({ where: { id }, data: { position: i } })));
+  await logActivity({ actor, action: "columns.reordered", boardId });
+}
+
+/**
+ * Delete an EMPTY column. Refused while any card lives there, soft-deleted
+ * ones included: the column's cascade would destroy tickets that were promised
+ * a 30-day restore.
+ */
+export async function deleteBoardColumn(workspaceId: string, boardId: string, columnId: string, actor: Actor) {
+  if ((await db.ticket.count({ where: { columnId } })) > 0) {
+    throw new HttpError(422, "Move or delete this column's cards first (including any in the trash).", "column_not_empty");
+  }
+  if ((await db.column.count({ where: { boardId } })) <= 1) {
+    throw new HttpError(422, "A board needs at least one column.", "last_column");
+  }
+  await onMutation(actor, workspaceId);
+  const deleted = await db.column.delete({ where: { id: columnId } });
+  await logActivity({ actor, action: "column.deleted", boardId, meta: { columnId, name: deleted.name } });
 }
 
 /**
@@ -244,6 +293,7 @@ export async function updateBoardColumn(
     }
   }
 
+  const before = await db.column.findUniqueOrThrow({ where: { id: columnId }, select: { isDone: true } });
   const data: Record<string, unknown> = {};
   if (input.name !== undefined) data.name = input.name;
   applyColumnStageSync(data, input);
@@ -255,21 +305,20 @@ export async function updateBoardColumn(
   const column = await db.column.update({ where: { id: columnId }, data });
   // Changing the band list can orphan tickets' sub-states — snap them back valid.
   if (input.subStates !== undefined) await reconcileColumnSubStates(columnId);
+  // Its cards become done, or open again, along with the column.
+  if (column.isDone !== before.isDone) {
+    await db.ticket.updateMany({
+      where: { columnId, completedAt: column.isDone ? null : { not: null } },
+      data: { completedAt: column.isDone ? new Date() : null },
+    });
+  }
   await logActivity({
     actor,
     action: "column.updated",
     boardId: column.boardId,
-    meta: { columnId, fields: Object.keys(data) },
+    meta: { columnId, name: column.name, fields: Object.keys(data) },
   });
-  return {
-    id: column.id,
-    name: column.name,
-    isDone: column.isDone,
-    stage: resolveColumnStage(column.stage, column.name, column.isDone),
-    wipLimit: column.wipLimit,
-    position: column.position,
-    subStates: parseSubStates(column.subStates),
-  };
+  return serializeColumn(column);
 }
 
 /**
